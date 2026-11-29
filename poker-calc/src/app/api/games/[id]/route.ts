@@ -86,6 +86,7 @@ export async function PUT(
                 cashOut: player.cashOut,
                 net: player.net,
                 gameId: gameId,
+                groupId: existingGame.groupId,
                 rank: index + 1
             }));
 
