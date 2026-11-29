@@ -215,8 +215,8 @@ async function updateLeaderboardForEdit(oldPlayers: any[], newPlayers: any[], gr
         }
     }
     
-    // Recalculate ranks for all players
-    await updateAllRanks();
+    // Recalculate ranks for all players in this group
+    await updateAllRanks(groupId);
 }
 
 // Helper function to update leaderboard after game deletion
@@ -246,15 +246,15 @@ async function updateLeaderboardAfterDeletion(players: any[], groupId: any) {
         }
     }
     
-    // Recalculate ranks for all remaining players
-    await updateAllRanks();
+    // Recalculate ranks for all remaining players in this group
+    await updateAllRanks(groupId);
 }
 
-// Helper function to recalculate all ranks
-async function updateAllRanks() {
+// Helper function to recalculate all ranks within a group
+async function updateAllRanks(groupId: any) {
     try {
-        // Get all players sorted by total profit (highest first)
-        const allPlayers = await Leaderboard.find({})
+        // Get all players in this group sorted by total profit (highest first)
+        const allPlayers = await Leaderboard.find({ groupId })
             .sort({ totalProfit: -1 });
         
         // Update ranks and track changes
