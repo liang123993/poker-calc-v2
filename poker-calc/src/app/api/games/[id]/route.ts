@@ -86,13 +86,14 @@ export async function PUT(
                 cashOut: player.cashOut,
                 net: player.net,
                 gameId: gameId,
+                groupId: existingGame.groupId,
                 rank: index + 1
             }));
 
         await Player.insertMany(rankedPlayers);
 
         // Update leaderboard: reverse old effects, apply new effects
-        await updateLeaderboardForEdit(existingPlayers, rankedPlayers);
+        await updateLeaderboardForEdit(existingPlayers, rankedPlayers, existingGame.groupId);
 
         // Get updated game with players
         const updatedGame = await Game.findById(gameId);
@@ -160,7 +161,7 @@ export async function DELETE(
         await Game.findByIdAndDelete(gameId);
         
         // Update leaderboard by reversing the effects of this game
-        await updateLeaderboardAfterDeletion(players);
+        await updateLeaderboardAfterDeletion(players, game.groupId);
         
         return NextResponse.json({
             success: true,
@@ -177,22 +178,24 @@ export async function DELETE(
 }
 
 // Helper function to update leaderboard when editing a game
-async function updateLeaderboardForEdit(oldPlayers: any[], newPlayers: any[]) {
+async function updateLeaderboardForEdit(oldPlayers: any[], newPlayers: any[], groupId: any) {
     // First, reverse the effects of the old game
-    await updateLeaderboardAfterDeletion(oldPlayers);
+    await updateLeaderboardAfterDeletion(oldPlayers, groupId);
     
     // Then, apply the effects of the new game
     for (const player of newPlayers) {
         try {
-            // Use case-insensitive lookup for existing leaderboard entry
+            // Use case-insensitive lookup for existing leaderboard entry in this group
             let leaderboardEntry = await Leaderboard.findOne({ 
-                playerName: { $regex: new RegExp(`^${player.name}$`, 'i') }
+                playerName: { $regex: new RegExp(`^${player.name}$`, 'i') },
+                groupId
             });
             
             if (!leaderboardEntry) {
                 // New player - create entry with normalized name
                 leaderboardEntry = await Leaderboard.create({
                     playerName: player.name, // Already normalized
+                    groupId,
                     totalProfit: player.net,
                     gamesPlayed: 1,
                     currentRank: 999999, // Will be updated later
@@ -213,17 +216,18 @@ async function updateLeaderboardForEdit(oldPlayers: any[], newPlayers: any[]) {
         }
     }
     
-    // Recalculate ranks for all players
-    await updateAllRanks();
+    // Recalculate ranks for all players in this group
+    await updateAllRanks(groupId);
 }
 
 // Helper function to update leaderboard after game deletion
-async function updateLeaderboardAfterDeletion(players: any[]) {
+async function updateLeaderboardAfterDeletion(players: any[], groupId: any) {
     for (const player of players) {
         try {
-            // Use case-insensitive lookup
+            // Use case-insensitive lookup within this group
             const leaderboardEntry = await Leaderboard.findOne({ 
-                playerName: { $regex: new RegExp(`^${player.name}$`, 'i') }
+                playerName: { $regex: new RegExp(`^${player.name}$`, 'i') },
+                groupId
             });
             
             if (leaderboardEntry) {
@@ -243,15 +247,15 @@ async function updateLeaderboardAfterDeletion(players: any[]) {
         }
     }
     
-    // Recalculate ranks for all remaining players
-    await updateAllRanks();
+    // Recalculate ranks for all remaining players in this group
+    await updateAllRanks(groupId);
 }
 
-// Helper function to recalculate all ranks
-async function updateAllRanks() {
+// Helper function to recalculate all ranks within a group
+async function updateAllRanks(groupId: any) {
     try {
-        // Get all players sorted by total profit (highest first)
-        const allPlayers = await Leaderboard.find({})
+        // Get all players in this group sorted by total profit (highest first)
+        const allPlayers = await Leaderboard.find({ groupId })
             .sort({ totalProfit: -1 });
         
         // Update ranks and track changes
