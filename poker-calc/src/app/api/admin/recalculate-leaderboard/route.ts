@@ -30,23 +30,27 @@ export async function POST(req: NextRequest) {
         const allPlayers = await Player.find({}).populate('gameId');
         console.log(`📊 Found ${allPlayers.length} player records`);
 
-        // Step 3: Group players by name and calculate totals
-        const playerStats: { [key: string]: { totalProfit: number, gamesPlayed: number, normalizedName: string } } = {};
+        // Step 3: Group players by group and name and calculate totals
+        const playerStats: { [key: string]: { totalProfit: number, gamesPlayed: number, normalizedName: string, groupId: any } } = {};
 
         for (const player of allPlayers) {
+            const groupId = player.groupId ?? player.gameId?.groupId;
+            if (!groupId) continue;
+
             // Normalize the name (same logic as your existing code)
             const normalizedName = player.name.trim()
                 .split(' ')
                 .map((word: string) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
                 .join(' ');
             
-            const key = normalizedName.toLowerCase();
+            const key = `${groupId}:${normalizedName.toLowerCase()}`;
             
             if (!playerStats[key]) {
                 playerStats[key] = {
                     totalProfit: 0,
                     gamesPlayed: 0,
-                    normalizedName: normalizedName
+                    normalizedName: normalizedName,
+                    groupId
                 };
             }
             
@@ -59,6 +63,7 @@ export async function POST(req: NextRequest) {
         // Step 4: Create new leaderboard entries
         const leaderboardEntries = Object.values(playerStats).map(stats => ({
             playerName: stats.normalizedName,
+            groupId: stats.groupId,
             totalProfit: Math.round(stats.totalProfit * 100) / 100, // Round to 2 decimal places
             gamesPlayed: stats.gamesPlayed,
             currentRank: 999999, // Will be updated in next step
@@ -72,8 +77,11 @@ export async function POST(req: NextRequest) {
             console.log(`✅ Created ${leaderboardEntries.length} leaderboard entries`);
         }
 
-        // Step 5: Calculate ranks
-        await updateAllRanks();
+        // Step 5: Calculate ranks within each group
+        const groupIds = await Leaderboard.distinct('groupId');
+        for (const groupId of groupIds) {
+            await updateAllRanks(groupId);
+        }
         console.log("✅ Updated all ranks");
 
         // Step 6: Get final leaderboard for response
@@ -103,11 +111,11 @@ export async function POST(req: NextRequest) {
     }
 }
 
-// Helper function to recalculate all ranks (same as existing code)
-async function updateAllRanks() {
+// Helper function to recalculate all ranks within a group
+async function updateAllRanks(groupId: any) {
     try {
-        // Get all players sorted by total profit (highest first)
-        const allPlayers = await Leaderboard.find({})
+        // Get all players in this group sorted by total profit (highest first)
+        const allPlayers = await Leaderboard.find({ groupId })
             .sort({ totalProfit: -1 });
         
         // Update ranks
