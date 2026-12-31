@@ -8,6 +8,7 @@ export interface Player {
     gameId?: string;
     groupId?: string;
     rank?: number;
+    pokerNowNames?: string[]; // PokerNow names behind an imported row, remembered on save
     createdAt?: Date;
     updatedAt?: Date;
 }

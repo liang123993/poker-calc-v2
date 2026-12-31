@@ -2,6 +2,15 @@ This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-
 
 In Game History, select **Show Details** for a completed game to review its player results and any payment instructions saved with the game.
 
+## Importing PokerNow screenshots
+
+1. Screenshot the PokerNow ledger on your phone. If it does not fit on one screen, take several that overlap by at least one player.
+2. On Payout, select a group, press **Import screenshots** and choose the images in any order.
+3. Check the amounts, and choose the player behind each PokerNow name. To combine two accounts, tick both and press **Merge selected**.
+4. Press **Fill payout**, then review, calculate and save as usual. Saving also remembers the names for that group.
+
+Screenshots are read in the browser and never uploaded. The text reader is downloaded on first use, so that needs a connection. Only the iPhone ledger layout has been tested.
+
 ## Getting Started
 
 First, run the development server:
