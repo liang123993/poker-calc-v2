@@ -2,7 +2,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { dbConnect } from "@/lib/mongoose";
 import Group from "@/models/Group";
-import Game from "@/models/Game";
 
 // Reads query params, so it can never be prerendered
 export const dynamic = 'force-dynamic';
@@ -18,7 +17,7 @@ export async function GET(req: NextRequest) {
         let groups;
         
         if (includeStats) {
-            // Aggregate to include game count and last game date
+            // Each group needs one summary, even when its games have long transfer lists.
             groups = await Group.aggregate([
                 { $match: { isActive: true } },
                 {
@@ -26,22 +25,19 @@ export async function GET(req: NextRequest) {
                         from: "games",
                         localField: "_id",
                         foreignField: "groupId",
-                        as: "games"
+                        pipeline: [
+                            { $group: { _id: null, count: { $sum: 1 }, latest: { $max: "$createdAt" } } }
+                        ],
+                        as: "gameStats"
                     }
                 },
                 {
                     $addFields: {
-                        "stats.totalGames": { $size: "$games" },
-                        "stats.lastGameDate": { 
-                            $max: "$games.createdAt" 
-                        }
+                        "stats.totalGames": { $ifNull: [{ $first: "$gameStats.count" }, 0] },
+                        "stats.lastGameDate": { $ifNull: [{ $first: "$gameStats.latest" }, null] }
                     }
                 },
-                {
-                    $project: {
-                        games: 0 // Remove the games array from output
-                    }
-                },
+                { $unset: "gameStats" },
                 { $sort: { createdAt: -1, _id: -1 } }
             ]);
         } else {
