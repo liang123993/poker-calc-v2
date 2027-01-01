@@ -7,21 +7,44 @@ import Leaderboard from "@/models/Leaderboard";
 import { escapeRegex, normalizePlayerName } from "@/lib/playerNames";
 import { saveAliases } from "@/lib/playerAliases";
 import { getGameNumbers, saveGameNumbers } from "@/lib/gameNumbers";
+import type { Player as HistoryPlayer } from "@/types/player";
 
 // Reads query params, so it can never be prerendered
 export const dynamic = 'force-dynamic';
 
+// History searches player names and opens details locally. Fetch only the fields it uses.
+async function playersByGame(gameIds: string[]) {
+    const grouped = new Map<string, HistoryPlayer[]>();
+    if (!gameIds.length) return grouped;
+
+    const players = await Player.find({ gameId: { $in: gameIds } })
+        .select("gameId name buyIn cashOut net rank")
+        .sort({ gameId: 1, rank: 1 })
+        .lean();
+    for (const player of players) {
+        const gameId = String(player.gameId);
+        const rows = grouped.get(gameId) ?? [];
+        const { _id, name, buyIn, cashOut, net, rank } = player;
+        rows.push({ id: String(_id), name, buyIn, cashOut, net, rank });
+        grouped.set(gameId, rows);
+    }
+    return grouped;
+}
+
 // GET, fetch all games (with optional group filtering)
 export async function GET(req: NextRequest) {
     try {
-        await dbConnect() // connect to mongoDB
-
         const url = new URL(req.url)
         const page = parseInt(url.searchParams.get('page') || '1'); // which page of results
         const limit = parseInt(url.searchParams.get('limit') || '10'); // how many games per page
         const search = url.searchParams.get('search') || ''; // search item
         const groupId = url.searchParams.get('groupId'); // filter by group
+        const includePlayers = url.searchParams.get('includePlayers') === 'true';
+        if (includePlayers && (!groupId || !Number.isInteger(limit) || limit < 1 || limit > 1000)) {
+            return NextResponse.json({ error: "Select a group and request 1 to 1000 games" }, { status: 400 });
+        }
 
+        await dbConnect();
         const skip = (page - 1) * limit;
         
         // Build search query
@@ -42,14 +65,16 @@ export async function GET(req: NextRequest) {
             .skip(skip)
             .limit(limit)
 
-        const total = await Game.countDocuments(searchQuery) // counts total matching games
-
-        // Numbers count within a group, so they need the whole group and not just this page
-        const numbering = groupId ? await getGameNumbers(groupId) : null;
+        const [total, numbering, players] = await Promise.all([
+            Game.countDocuments(searchQuery),
+            groupId ? getGameNumbers(groupId) : null,
+            includePlayers ? playersByGame(games.map(game => String(game._id))) : null,
+        ]);
 
         return NextResponse.json({
             games: games.map(game => ({
                 ...game.toObject(),
+                ...(players && { players: players.get(String(game._id)) ?? [] }),
                 gameNumber: numbering?.numbers.get(String(game._id)) ?? game.gameNumber
             })),
             nextGameNumber: numbering?.next,
