@@ -6,17 +6,24 @@ import { Player, Transfer } from "@/types/player";
 import Header from "@/components/Header";
 import GroupSelector from "@/components/GroupSelector";
 import { useGroupSelection } from "@/hooks/useGroupSelection";
-import { Plus, Trash2, Calculator, Loader2 } from "lucide-react";
+import { Plus, Trash2, Calculator, Loader2, ImagePlus, Pencil } from "lucide-react";
 import PayoutSummaryModal from "@/components/PayoutSummaryModal";
 import PasswordModal from "@/components/PasswordModal";
+import ImportScreenshotsModal from "@/components/ImportScreenshotsModal";
+import { PayoutImport } from "@/lib/pokernow/types";
+import { Review } from "@/lib/pokernow/review";
 
 export default function PayoutPage() {
     const [players, setPlayers] = useState<Player[]>([]);
     const [showSummary, setShowSummary] = useState(false);
     const [showPasswordModal, setShowPasswordModal] = useState(false);
+    const [importWindow, setImportWindow] = useState<'new' | 'edit' | null>(null);
+    // The import behind the filled rows, kept until the game is saved so it can be edited again
+    const [lastImport, setLastImport] = useState<{ groupId: string; review: Review; filled: Player[] } | null>(null);
     const [dropdownOpen, setDropdownOpen] = useState<string | null>(null);
     const [searchTerms, setSearchTerms] = useState<{ [key: string]: string }>({});
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [nextGameNumber, setNextGameNumber] = useState<number | null>(null);
     const [pendingGameTitle, setPendingGameTitle] = useState<string>("");
     const [previousNames, setPreviousNames] = useState<string[]>([]);
 
@@ -35,6 +42,22 @@ export default function PayoutPage() {
             fetchPlayerNames();
         }
     }, [selectedGroupId]);
+
+    // Show the number this game will get, checked each time the summary opens
+    useEffect(() => {
+        if (!showSummary || !selectedGroupId) return;
+        let ignore = false;
+        setNextGameNumber(null);
+        fetch(`/api/games?limit=1&groupId=${selectedGroupId}`, { cache: 'no-store' })
+            .then((response) => (response.ok ? response.json() : Promise.reject(response.status)))
+            .then((data) => {
+                if (!ignore) setNextGameNumber(data.nextGameNumber ?? null);
+            })
+            .catch((error) => console.error('Error fetching the next game number:', error));
+        return () => {
+            ignore = true;
+        };
+    }, [showSummary, selectedGroupId]);
 
     const fetchPlayerNames = async () => {
         try {
@@ -63,6 +86,39 @@ export default function PayoutPage() {
             net: 0,
         };
         setPlayers([...players, newPlayer]);
+    };
+
+    // fill the rows from imported screenshots
+    const fillFromImport = (imported: PayoutImport[], review: Review) => {
+        if (isSubmitting || !selectedGroupId) return;
+        // Editing an import only needs a warning if the rows it filled were changed since
+        const unchanged = importWindow === 'edit' && players === lastImport?.filled;
+        if (
+            players.length > 0 &&
+            !unchanged &&
+            !window.confirm(
+                importWindow === 'edit'
+                    ? "Replace the players on Payout? Changes you made there will be lost."
+                    : "Replace the players already entered with the imported ones?"
+            )
+        ) {
+            return;
+        }
+
+        const importId = Date.now();
+        const filled: Player[] = imported.map((player, index) => ({
+            id: `${importId}-${index}`,
+            name: player.name,
+            buyIn: player.buyInCents / 100,
+            cashOut: player.cashOutCents / 100,
+            net: (player.cashOutCents - player.buyInCents) / 100,
+            pokerNowNames: player.pokerNowNames,
+        }));
+        setPlayers(filled);
+        setLastImport({ groupId: selectedGroupId, review, filled });
+        setDropdownOpen(null);
+        setSearchTerms({});
+        setImportWindow(null);
     };
 
     // remove player
@@ -221,7 +277,14 @@ export default function PayoutPage() {
                     cashOut: player.cashOut,
                     net: player.net
                 })),
-                transfers
+                transfers,
+                // Remember who each imported PokerNow name turned out to be
+                aliases: players.flatMap(player =>
+                    (player.pokerNowNames ?? []).map(pokerNowName => ({
+                        pokerNowName,
+                        playerName: player.name
+                    }))
+                )
             };
 
             const response = await fetch('/api/games', {
@@ -326,7 +389,7 @@ export default function PayoutPage() {
                     <div className={`sm:hidden mb-6 ${isSubmitting ? 'opacity-50' : ''}`}>
                         {players.length === 0 ? (
                             <div className="bg-custom-background border border-dashed border-custom rounded-lg p-8 text-center text-custom-secondary">
-                                No players yet. Tap “Add Player” below to get started.
+                                No players yet. Add them or import PokerNow screenshots below.
                             </div>
                         ) : (
                             <div className="space-y-2">
@@ -595,14 +658,34 @@ export default function PayoutPage() {
                     </div>
 
                     <div className={`flex flex-col gap-4 sm:flex-row sm:justify-between sm:items-center mb-6 ${isSubmitting ? 'opacity-50' : ''}`}>
-                        <button
-                            onClick={addPlayer}
-                            disabled={isSubmitting}
-                            className="bg-custom-surface hover:bg-custom-border text-custom-primary px-4 py-2 rounded flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                        >
-                            <Plus size={16} />
-                            Add Player
-                        </button>
+                        <div className="flex flex-col gap-2 sm:flex-row">
+                            <button
+                                onClick={addPlayer}
+                                disabled={isSubmitting}
+                                className="bg-custom-surface hover:bg-custom-border text-custom-primary px-4 py-2 rounded flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                                <Plus size={16} />
+                                Add Player
+                            </button>
+                            <button
+                                onClick={() => setImportWindow('new')}
+                                disabled={!selectedGroupId || groupsLoading || isSubmitting}
+                                className="bg-custom-surface hover:bg-custom-border text-custom-primary px-4 py-2 rounded flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                                <ImagePlus size={16} />
+                                Import screenshots
+                            </button>
+                            {lastImport && lastImport.groupId === selectedGroupId && (
+                                <button
+                                    onClick={() => setImportWindow('edit')}
+                                    disabled={groupsLoading || isSubmitting}
+                                    className="bg-custom-surface hover:bg-custom-border text-custom-primary px-4 py-2 rounded flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                                >
+                                    <Pencil size={16} />
+                                    Edit import
+                                </button>
+                            )}
+                        </div>
 
                         <div className="text-left sm:text-right">
                             <div className="text-lg font-semibold mb-1">
@@ -651,11 +734,20 @@ export default function PayoutPage() {
                 onClose={() => setShowSummary(false)}
                 players={players}
                 selectedGroup={selectedGroup}
+                gameNumber={nextGameNumber}
                 isSubmitting={isSubmitting}
                 onSubmit={(gameTitle) => {
                     setPendingGameTitle(gameTitle);
                     setShowPasswordModal(true);
                 }}
+            />
+
+            <ImportScreenshotsModal
+                isOpen={importWindow !== null}
+                groupId={selectedGroupId}
+                initialReview={importWindow === 'edit' ? lastImport?.review : undefined}
+                onClose={() => setImportWindow(null)}
+                onFill={fillFromImport}
             />
 
             <PasswordModal
@@ -664,10 +756,20 @@ export default function PayoutPage() {
                 onSuccess={async () => {
                     setShowPasswordModal(false);
                     try {
-                        await saveGameToDatabase(pendingGameTitle);
+                        const result = await saveGameToDatabase(pendingGameTitle);
                         setShowSummary(false);
-                        alert('Game saved successfully!');
+                        const savedNumber = result.game?.gameNumber;
+                        const messages = [savedNumber ? `Game #${savedNumber} saved successfully!` : 'Game saved successfully!'];
+                        if (savedNumber && nextGameNumber && savedNumber !== nextGameNumber) {
+                            messages.push(
+                                `Another game was saved first, so this is #${savedNumber} and not #${nextGameNumber}. ` +
+                                'If you took a screenshot, take a new one from Game History.'
+                            );
+                        }
+                        if (result.aliasesSaved === false) messages.push('The PokerNow names were not remembered.');
+                        alert(messages.join('\n\n'));
                         setPlayers([]); // Clear the form
+                        setLastImport(null);
                         setPendingGameTitle("");
                     } catch (error) {
                         alert('Failed to save game. Please try again.');

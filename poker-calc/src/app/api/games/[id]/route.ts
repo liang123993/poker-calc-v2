@@ -4,14 +4,7 @@ import { dbConnect } from "@/lib/mongoose";
 import Game from "@/models/Game";
 import Player from "@/models/Player";
 import Leaderboard from "@/models/Leaderboard";
-
-// Helper function to normalize player names (trim and proper case)
-function normalizePlayerName(name: string): string {
-    return name.trim()
-        .split(' ')
-        .map(word => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
-        .join(' ');
-}
+import { escapeRegex, normalizePlayerName } from "@/lib/playerNames";
 
 // PUT /api/games/[id] → update a specific game and recalculate leaderboard
 export async function PUT(
@@ -187,7 +180,7 @@ async function updateLeaderboardForEdit(oldPlayers: any[], newPlayers: any[], gr
         try {
             // Use case-insensitive lookup for existing leaderboard entry in this group
             let leaderboardEntry = await Leaderboard.findOne({ 
-                playerName: { $regex: new RegExp(`^${player.name}$`, 'i') },
+                playerName: { $regex: new RegExp(`^${escapeRegex(player.name)}$`, 'i') },
                 groupId
             });
             
@@ -226,7 +219,7 @@ async function updateLeaderboardAfterDeletion(players: any[], groupId: any) {
         try {
             // Use case-insensitive lookup within this group
             const leaderboardEntry = await Leaderboard.findOne({ 
-                playerName: { $regex: new RegExp(`^${player.name}$`, 'i') },
+                playerName: { $regex: new RegExp(`^${escapeRegex(player.name)}$`, 'i') },
                 groupId
             });
             

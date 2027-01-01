@@ -5,6 +5,7 @@ import Group from "@/models/Group";
 import Game from "@/models/Game";
 import Player from "@/models/Player";
 import Leaderboard from "@/models/Leaderboard";
+import PlayerAlias from "@/models/PlayerAlias";
 
 // DELETE /api/groups/[id] → delete a specific group and all associated data
 export async function DELETE(
@@ -41,6 +42,7 @@ export async function DELETE(
         await Game.deleteMany({ groupId });
         await Player.deleteMany({ groupId });
         await Leaderboard.deleteMany({ groupId });
+        await PlayerAlias.deleteMany({ groupId });
         
         // Delete the group itself
         await Group.findByIdAndDelete(groupId);

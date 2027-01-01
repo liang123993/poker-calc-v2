@@ -7,8 +7,11 @@ import GroupSelector from "@/components/GroupSelector";
 import { useGroupSelection } from "@/hooks/useGroupSelection";
 import PasswordModal from "@/components/PasswordModal";
 import EditGameModal from "@/components/EditGameModal";
+import PaymentInstructions from "@/components/PaymentInstructions";
 import { Game, Player, GameWithPlayers } from "@/types/player";
 import { Search, Eye, Edit3, Trash2, Users, DollarSign } from "lucide-react";
+
+const gameLabel = (game: Game) => (game.gameNumber ? `#${game.gameNumber} ${game.title}` : game.title);
 
 interface GameDetailsModalProps {
     isOpen: boolean;
@@ -35,7 +38,7 @@ function GameDetailsModal({ isOpen, onClose, game, onEdit, onDelete }: GameDetai
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
             <div className="bg-custom-background rounded-lg p-6 max-w-4xl w-full max-h-[90vh] overflow-y-auto border border-custom">
                 <div className="flex justify-between items-center mb-6">
-                    <h3 className="text-2xl font-bold text-custom-primary">{game.title}</h3>
+                    <h3 className="text-2xl font-bold text-custom-primary">{gameLabel(game)}</h3>
                     <div className="flex items-center gap-2">
                         <button
                             onClick={onEdit}
@@ -94,22 +97,8 @@ function GameDetailsModal({ isOpen, onClose, game, onEdit, onDelete }: GameDetai
                 </div>
 
                 {game.transfers.length > 0 && (
-                    <div className="mt-6 p-4 bg-custom-surface rounded-lg border border-custom">
-                        <h4 className="text-lg font-semibold text-custom-primary mb-3">Payment Instructions</h4>
-                        <div className="space-y-2">
-                            {game.transfers.map((transfer, index) => (
-                                <div key={index} className="flex items-center justify-between bg-custom-background p-3 rounded border border-custom">
-                                    <span className="text-custom-primary">
-                                        <span className="font-semibold text-red-400">{transfer.from}</span>
-                                        {' pays '}
-                                        <span className="font-semibold text-green-400">{transfer.to}</span>
-                                    </span>
-                                    <span className="font-bold text-custom-primary text-lg">
-                                        {formatCurrency(transfer.amount)}
-                                    </span>
-                                </div>
-                            ))}
-                        </div>
+                    <div className="mt-6">
+                        <PaymentInstructions transfers={game.transfers} gameNumber={game.gameNumber} />
                     </div>
                 )}
 
@@ -238,8 +227,8 @@ export default function GameHistoryPage() {
         
         const searchLower = searchTerm.toLowerCase();
         
-        // Search by game title
-        if (game.title.toLowerCase().includes(searchLower)) return true;
+        // Search by game number, such as #12, and title
+        if (gameLabel(game).toLowerCase().includes(searchLower)) return true;
         
         // Search by player names
         return game.players.some(player => 
@@ -301,6 +290,8 @@ export default function GameHistoryPage() {
             }
             
             const result = await response.json();
+            // Not saved yet on games from before numbering
+            result.game.gameNumber ??= updatedGame.gameNumber;
             
             // Update the game in our local state
             setGames(games.map(game => 
@@ -455,7 +446,7 @@ export default function GameHistoryPage() {
                                             {filteredGames.map((game, index) => (
                                                 <tr key={game._id} className={`border-t border-custom ${index % 2 === 1 ? 'bg-custom-surface-alt' : ''}`}>
                                                     <td className="py-4 px-4 text-center">
-                                                        <div className="font-semibold text-custom-primary">{game.title}</div>
+                                                        <div className="font-semibold text-custom-primary">{gameLabel(game)}</div>
                                                         <div className="text-sm text-custom-secondary">
                                                             {new Date(game.createdAt).toLocaleDateString()}
                                                         </div>
@@ -529,7 +520,7 @@ export default function GameHistoryPage() {
                 isOpen={showDeleteConfirm}
                 onClose={() => setShowDeleteConfirm(false)}
                 onConfirm={handleConfirmDelete}
-                gameName={selectedGame?.title || ''}
+                gameName={selectedGame ? gameLabel(selectedGame) : ''}
             />
         </div>
     );

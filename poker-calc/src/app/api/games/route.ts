@@ -4,6 +4,9 @@ import { dbConnect } from "@/lib/mongoose";
 import Game from "@/models/Game";
 import Player from "@/models/Player";
 import Leaderboard from "@/models/Leaderboard";
+import { escapeRegex, normalizePlayerName } from "@/lib/playerNames";
+import { saveAliases } from "@/lib/playerAliases";
+import { getGameNumbers, saveGameNumbers } from "@/lib/gameNumbers";
 
 // Reads query params, so it can never be prerendered
 export const dynamic = 'force-dynamic';
@@ -41,8 +44,15 @@ export async function GET(req: NextRequest) {
 
         const total = await Game.countDocuments(searchQuery) // counts total matching games
 
+        // Numbers count within a group, so they need the whole group and not just this page
+        const numbering = groupId ? await getGameNumbers(groupId) : null;
+
         return NextResponse.json({
-            games,
+            games: games.map(game => ({
+                ...game.toObject(),
+                gameNumber: numbering?.numbers.get(String(game._id)) ?? game.gameNumber
+            })),
+            nextGameNumber: numbering?.next,
             pagination: {
                 page,
                 limit,
@@ -56,21 +66,13 @@ export async function GET(req: NextRequest) {
     }
 }
 
-// Helper function to normalize player names (trim and proper case)
-function normalizePlayerName(name: string): string {
-    return name.trim()
-        .split(' ')
-        .map(word => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
-        .join(' ');
-}
-
 // POST, create new game and update leaderboard
 export async function POST(req: NextRequest) {
     try {
         await dbConnect();
         
         const body = await req.json();
-        const { title, groupId, players, transfers } = body;
+        const { title, groupId, players, transfers, aliases } = body;
         
         if (!title || !groupId || !players || !Array.isArray(players) || players.length < 2) {
             return NextResponse.json({ 
@@ -137,10 +139,19 @@ export async function POST(req: NextRequest) {
         // Update group stats
         await updateGroupStats(groupId);
         
+        // Remember PokerNow names last, so a failure here never loses the game
+        const aliasesSaved = await saveAliases(newGame.groupId, aliases);
+        
+        const gameNumbers = await saveGameNumbers(newGame.groupId);
+        
         return NextResponse.json({
             success: true,
-            game: newGame,
-            message: "Game saved successfully"
+            game: {
+                ...newGame.toObject(),
+                gameNumber: gameNumbers?.get(String(newGame._id))
+            },
+            message: "Game saved successfully",
+            aliasesSaved
         });
         
     } catch (error) {
@@ -203,7 +214,7 @@ async function updateLeaderboard(players: any[], groupId: string) {
         try {
             // CRITICAL: Use case-insensitive lookup BUT only within this specific group
             let leaderboardEntry = await Leaderboard.findOne({ 
-                playerName: { $regex: new RegExp(`^${player.name}$`, 'i') },
+                playerName: { $regex: new RegExp(`^${escapeRegex(player.name)}$`, 'i') },
                 groupId: new mongoose.default.Types.ObjectId(groupId) // Ensure this is an ObjectId
             });
             
