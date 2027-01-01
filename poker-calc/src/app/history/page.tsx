@@ -9,7 +9,7 @@ import PasswordModal from "@/components/PasswordModal";
 import EditGameModal from "@/components/EditGameModal";
 import CompactResults from "@/components/CompactResults";
 import PaymentInstructions from "@/components/PaymentInstructions";
-import { Game, Player, GameWithPlayers } from "@/types/player";
+import { Game, GameWithPlayers } from "@/types/player";
 import { Search, Eye, Edit3, Trash2, Users, DollarSign } from "lucide-react";
 
 const gameLabel = (game: Game) => (game.gameNumber ? `#${game.gameNumber} ${game.title}` : game.title);
@@ -183,7 +183,8 @@ export default function GameHistoryPage() {
         
         try {
             setLoading(true);
-            const url = `/api/games?limit=1000&groupId=${selectedGroupId}`;
+            setError(null);
+            const url = `/api/games?limit=1000&includePlayers=true&groupId=${selectedGroupId}`;
             const response = await fetch(url);
             
             if (!response.ok) {
@@ -192,27 +193,7 @@ export default function GameHistoryPage() {
             
             const data = await response.json();
             
-            // Fetch players for each game
-            const gamesWithPlayers = await Promise.all(
-                data.games.map(async (game: Game) => {
-                    try {
-                        const playersResponse = await fetch(`/api/games/${game._id}/players`);
-                        const playersData = playersResponse.ok ? await playersResponse.json() : { players: [] };
-                        return {
-                            ...game,
-                            players: playersData.players || []
-                        };
-                    } catch (error) {
-                        console.error(`Error fetching players for game ${game._id}:`, error);
-                        return {
-                            ...game,
-                            players: []
-                        };
-                    }
-                })
-            );
-            
-            setGames(gamesWithPlayers);
+            setGames(data.games);
         } catch (err) {
             setError(err instanceof Error ? err.message : 'An error occurred');
         } finally {
