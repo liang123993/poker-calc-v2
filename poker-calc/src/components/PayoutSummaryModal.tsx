@@ -2,6 +2,7 @@
 import React, { useState } from 'react';
 import { Player, Group } from '@/types/player';
 import { Loader2 } from 'lucide-react';
+import CompactResults from './CompactResults';
 import PaymentInstructions from './PaymentInstructions';
 
 interface Transfer {
@@ -99,11 +100,11 @@ export default function PayoutSummaryModal({
     };
 
     return (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
-            <div className="bg-custom-background rounded-lg p-4 sm:p-6 max-w-4xl w-full max-h-[90vh] overflow-y-auto border border-custom">
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-2 sm:p-4 z-50">
+            <div className="bg-custom-background rounded-lg p-4 sm:p-6 max-w-4xl w-full max-h-full sm:max-h-[90vh] overflow-y-auto border border-custom">
                 {/* Modal Header */}
-                <div className="flex justify-between items-center mb-6">
-                    <h3 className="text-2xl font-bold text-custom-primary">Payout Summary</h3>
+                <div className="flex justify-between items-center mb-3 sm:mb-6">
+                    <h3 className="text-xl sm:text-2xl font-bold text-custom-primary">Payout Summary</h3>
                     <button 
                         onClick={handleClose}
                         disabled={isSubmitting}
@@ -129,7 +130,7 @@ export default function PayoutSummaryModal({
                 
                 {/* Group Info */}
                 {selectedGroup && (
-                    <div className="mb-4 p-3 bg-custom-surface rounded-lg border border-custom">
+                    <div className="mb-2 sm:mb-4 px-3 py-2 sm:p-3 bg-custom-surface rounded-lg border border-custom">
                         <div className="text-sm text-custom-secondary">
                             Saving to group: <span className="text-custom-primary font-medium">{selectedGroup.name}</span>
                         </div>
@@ -137,7 +138,7 @@ export default function PayoutSummaryModal({
                 )}
                 
                 {/* Game Title Input */}
-                <div className="mb-6 p-4 bg-custom-surface rounded-lg border border-custom">
+                <div className="mb-4 sm:mb-6 p-3 sm:p-4 bg-custom-surface rounded-lg border border-custom">
                     <label className="block text-sm font-medium text-custom-primary mb-2">
                         Game Title
                     </label>
@@ -152,7 +153,7 @@ export default function PayoutSummaryModal({
                     />
                 </div>
 
-                {/* Results — table on desktop, cards on mobile */}
+                {/* Results — full table on desktop, compact table on mobile */}
                 <div className="hidden sm:block overflow-x-auto mb-6">
                     <table className="w-full">
                         <thead className="bg-custom-surface-alt">
@@ -186,35 +187,11 @@ export default function PayoutSummaryModal({
                     </table>
                 </div>
 
-                <div className="sm:hidden space-y-2 mb-6">
-                    {[...players]
-                        .sort((a, b) => b.net - a.net)
-                        .map((player, index) => (
-                            <div key={player.id} className="bg-custom-surface-alt border border-custom rounded-lg p-3">
-                                <div className="flex justify-between items-center mb-2">
-                                    <span className="text-custom-primary font-medium">
-                                        <span className="text-custom-secondary mr-1">#{index + 1}</span>
-                                        {player.name}
-                                    </span>
-                                    <span className={`font-semibold ${
-                                        player.net > 0 ? 'text-green-400' :
-                                        player.net < 0 ? 'text-red-400' :
-                                        'text-gray-400'
-                                    }`}>
-                                        {player.net >= 0 ? '+' : '-'}{formatCurrency(player.net)}
-                                    </span>
-                                </div>
-                                <div className="flex gap-4 text-sm text-custom-secondary">
-                                    <span>Buy-in: <span className="text-custom-primary">{formatCurrency(player.buyIn)}</span></span>
-                                    <span>Cash-out: <span className="text-custom-primary">{formatCurrency(player.cashOut)}</span></span>
-                                </div>
-                            </div>
-                        ))}
-                </div>
+                <CompactResults players={players} />
 
                 {/* Payment Instructions */}
                 {transfers.length > 0 && (
-                    <div className="mb-6">
+                    <div className="mb-4 sm:mb-6">
                         <PaymentInstructions transfers={transfers} gameNumber={gameNumber} />
                     </div>
                 )}

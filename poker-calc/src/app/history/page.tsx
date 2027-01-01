@@ -7,6 +7,7 @@ import GroupSelector from "@/components/GroupSelector";
 import { useGroupSelection } from "@/hooks/useGroupSelection";
 import PasswordModal from "@/components/PasswordModal";
 import EditGameModal from "@/components/EditGameModal";
+import CompactResults from "@/components/CompactResults";
 import PaymentInstructions from "@/components/PaymentInstructions";
 import { Game, Player, GameWithPlayers } from "@/types/player";
 import { Search, Eye, Edit3, Trash2, Users, DollarSign } from "lucide-react";
@@ -35,10 +36,10 @@ function GameDetailsModal({ isOpen, onClose, game, onEdit, onDelete }: GameDetai
     };
 
     return (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
-            <div className="bg-custom-background rounded-lg p-6 max-w-4xl w-full max-h-[90vh] overflow-y-auto border border-custom">
-                <div className="flex justify-between items-center mb-6">
-                    <h3 className="text-2xl font-bold text-custom-primary">{gameLabel(game)}</h3>
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-2 sm:p-4 z-50">
+            <div className="bg-custom-background rounded-lg p-4 sm:p-6 max-w-4xl w-full max-h-full sm:max-h-[90vh] overflow-y-auto border border-custom">
+                <div className="flex justify-between items-center gap-2 mb-2 sm:mb-6">
+                    <h3 className="min-w-0 break-words text-xl sm:text-2xl font-bold text-custom-primary">{gameLabel(game)}</h3>
                     <div className="flex items-center gap-2">
                         <button
                             onClick={onEdit}
@@ -60,7 +61,8 @@ function GameDetailsModal({ isOpen, onClose, game, onEdit, onDelete }: GameDetai
                     Game Date: {new Date(game.createdAt).toLocaleDateString()} at {new Date(game.createdAt).toLocaleTimeString()}
                 </div>
 
-                <div className="overflow-x-auto">
+                <CompactResults players={game.players} />
+                <div className="hidden sm:block overflow-x-auto">
                     <table className="w-full table-fixed">
                         <colgroup>
                             <col className="w-1/6" />
@@ -97,7 +99,7 @@ function GameDetailsModal({ isOpen, onClose, game, onEdit, onDelete }: GameDetai
                 </div>
 
                 {game.transfers.length > 0 && (
-                    <div className="mt-6">
+                    <div className="mt-4 sm:mt-6">
                         <PaymentInstructions transfers={game.transfers} gameNumber={game.gameNumber} />
                     </div>
                 )}
@@ -349,8 +351,8 @@ export default function GameHistoryPage() {
     return (
         <div className="min-h-screen bg-custom-background text-custom-primary">
             <Header currentPage="history" />
-            <main className="px-6 py-8">
-                <div className="flex justify-between items-center mb-6">
+            <main className="px-4 py-6 sm:px-6 sm:py-8">
+                <div className="flex flex-col gap-4 sm:flex-row sm:justify-between sm:items-center mb-6">
                     <h2 className="text-2xl font-bold text-custom-primary">
                         Game History
                     </h2>
@@ -429,44 +431,44 @@ export default function GameHistoryPage() {
                                 <div className="bg-custom-background border border-custom rounded-lg overflow-hidden">
                                     <table className="w-full table-fixed">
                                         <colgroup>
-                                            <col className="w-2/5" />
-                                            <col className="w-1/5" />
-                                            <col className="w-1/5" />
-                                            <col className="w-1/5" />
+                                            <col className="w-[32%] sm:w-2/5" />
+                                            <col className="w-[18%] sm:w-1/5" />
+                                            <col className="w-[24%] sm:w-1/5" />
+                                            <col className="w-[26%] sm:w-1/5" />
                                         </colgroup>
                                         <thead className="bg-custom-surface">
                                             <tr>
-                                                <th className="text-center py-4 px-4 font-medium text-custom-primary">Title</th>
-                                                <th className="text-center py-4 px-4 font-medium text-custom-primary">Players</th>
-                                                <th className="text-center py-4 px-4 font-medium text-custom-primary">Total Amount</th>
-                                                <th className="text-center py-4 px-4 font-medium text-custom-primary">Actions</th>
+                                                <th className="text-center py-3 px-1.5 text-sm sm:text-base sm:py-4 sm:px-4 font-medium text-custom-primary">Title</th>
+                                                <th className="text-center py-3 px-1.5 text-sm sm:text-base sm:py-4 sm:px-4 font-medium text-custom-primary">Players</th>
+                                                <th className="text-center py-3 px-1.5 text-sm sm:text-base sm:py-4 sm:px-4 font-medium text-custom-primary"><span className="hidden sm:inline">Total </span>Amount</th>
+                                                <th className="text-center py-3 px-1.5 text-sm sm:text-base sm:py-4 sm:px-4 font-medium text-custom-primary">Actions</th>
                                             </tr>
                                         </thead>
                                         <tbody>
                                             {filteredGames.map((game, index) => (
                                                 <tr key={game._id} className={`border-t border-custom ${index % 2 === 1 ? 'bg-custom-surface-alt' : ''}`}>
-                                                    <td className="py-4 px-4 text-center">
-                                                        <div className="font-semibold text-custom-primary">{gameLabel(game)}</div>
+                                                    <td className="py-2.5 px-1.5 text-sm sm:text-base sm:py-4 sm:px-4 text-center">
+                                                        <div className="font-semibold text-custom-primary break-words">{gameLabel(game)}</div>
                                                         <div className="text-sm text-custom-secondary">
                                                             {new Date(game.createdAt).toLocaleDateString()}
                                                         </div>
                                                     </td>
-                                                    <td className="py-4 px-4 text-center text-custom-primary">
+                                                    <td className="py-2.5 px-1.5 text-sm sm:text-base sm:py-4 sm:px-4 text-center text-custom-primary">
                                                         <div className="flex items-center justify-center gap-1">
                                                             <Users size={16} />
                                                             <span>{game.playerCount}</span>
                                                         </div>
                                                     </td>
-                                                    <td className="py-4 px-4 text-center text-custom-primary">
+                                                    <td className="py-2.5 px-1.5 text-sm sm:text-base sm:py-4 sm:px-4 text-center text-custom-primary">
                                                         <span>{formatCurrency(game.totalAmount)}</span>
                                                     </td>
-                                                    <td className="py-4 px-4 text-center">
+                                                    <td className="py-2.5 px-1.5 text-sm sm:text-base sm:py-4 sm:px-4 text-center">
                                                         <button
                                                             onClick={() => handleShowDetails(game)}
-                                                            className="bg-custom-primary hover:opacity-80 text-white px-3 py-1 rounded transition-colors cursor-pointer flex items-center gap-1 mx-auto"
+                                                            className="bg-custom-primary hover:opacity-80 text-white px-2 sm:px-3 py-1 rounded transition-colors cursor-pointer flex items-center gap-1 mx-auto"
                                                         >
-                                                            <Eye size={16} />
-                                                            Show Details
+                                                            <Eye size={16} className="hidden sm:block" />
+                                                            <span><span className="hidden sm:inline">Show </span>Details</span>
                                                         </button>
                                                     </td>
                                                 </tr>

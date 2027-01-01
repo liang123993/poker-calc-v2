@@ -1,14 +1,25 @@
 // src/components/ImportScreenshotsModal.tsx
-import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { ImagePlus, Loader2, Merge, Trash2 } from 'lucide-react';
+import React, { Fragment, useCallback, useEffect, useId, useRef, useState } from 'react';
+import { ChevronDown, ImagePlus, Loader2, Trash2 } from 'lucide-react';
 import { accountIssue, compareTotal } from '@/lib/pokernow/combine';
 import { playerKey } from '@/lib/pokernow/names';
 import { parseLedgerText } from '@/lib/pokernow/parseLedger';
 import { createScreenshotReader, ScreenshotReader } from '@/lib/pokernow/readScreenshot';
 import { addShots, editRow, emptyReview, Names, removeRow, restoreRemoved, Review } from '@/lib/pokernow/review';
-import { canFill, mergedGroups, mergeRows, toPayout, unmergeRows } from '@/lib/pokernow/rows';
+import { canFill, listEntries, mergeRows, toPayout, unmergeRows } from '@/lib/pokernow/rows';
 import { ImportRow, ParsedScreenshot, PayoutImport, TableTotal } from '@/lib/pokernow/types';
-import { AmountField, formatCents, formatSignedCents, PlayerField, PlayerTag, RowIssue } from './ImportRowFields';
+import {
+    accountName,
+    AmountField,
+    formatCents,
+    formatSignedCents,
+    netSummary,
+    PlayerField,
+    PlayerTag,
+    RowIssue,
+    sumCents,
+} from './ImportRowFields';
+import MergeLog from './MergeLog';
 
 interface ImportScreenshotsModalProps {
     isOpen: boolean;
@@ -60,7 +71,7 @@ function TotalStatus({ rows, total, certain }: { rows: ImportRow[]; total: Table
             </span>
         );
     }
-    if (status === 'match') return <span className="text-green-400">Matches table total ✓</span>;
+    if (status === 'match') return <span className="text-green-400">Matches table total&nbsp;✓</span>;
 
     const parts = difference
         ? [
@@ -100,9 +111,9 @@ function ImportWindow({
     const [review, setReview] = useState<Review>(initialReview);
     const [progress, setProgress] = useState<string | null>(null);
     const [errors, setErrors] = useState<string[]>([]);
-    const [merging, setMerging] = useState(false);
     const [tickedIds, setTickedIds] = useState<string[]>([]);
-    const [choosingName, setChoosingName] = useState(false);
+    const [openIds, setOpenIds] = useState<string[]>([]); // accounts whose details were opened
+    const [typingId, setTypingId] = useState<string | null>(null); // account whose player is being typed
     const [confirmingCancel, setConfirmingCancel] = useState(false);
 
     const loadNames = useCallback(async () => {
@@ -128,16 +139,16 @@ function ImportWindow({
     }, [loadNames]);
 
     const { rows, removed } = review;
-    const ticked = rows.filter((row) => tickedIds.includes(row.id));
-    const groups = mergedGroups(rows);
+    const entries = listEntries(rows, typingId);
+    const isTicked = (entry: ImportRow[]) => entry.every((row) => tickedIds.includes(row.id));
+    const ticked = entries.filter(isTicked);
     const isReading = progress !== null;
     const isEditing = initialReview.shots.length > 0;
-    const canMerge = rows.length >= 2;
-    const isMerging = merging && canMerge; // the tick boxes are only shown while merging
+    const canMerge = entries.length >= 2;
     const canSubmit = !isReading && canFill(rows);
 
     const nameChoices: string[] = [];
-    for (const row of ticked) {
+    for (const row of ticked.flat()) {
         const name = (row.playerName.trim() || row.name || '').trim();
         if (name && !nameChoices.some((choice) => playerKey(choice) === playerKey(name))) nameChoices.push(name);
     }
@@ -155,11 +166,12 @@ function ImportWindow({
         setTickedIds((current) => current.filter((tickedId) => tickedId !== id));
     };
 
-    const toggleRow = (id: string) => {
-        setTickedIds((current) =>
-            current.includes(id) ? current.filter((tickedId) => tickedId !== id) : [...current, id]
-        );
-        setChoosingName(false);
+    const toggleEntry = (entry: ImportRow[]) => {
+        const ids = entry.map((row) => row.id);
+        setTickedIds((current) => {
+            const others = current.filter((id) => !ids.includes(id));
+            return isTicked(entry) ? others : [...others, ...ids];
+        });
     };
 
     // Nothing to lose until a screenshot is being read or something has changed
@@ -168,16 +180,15 @@ function ImportWindow({
         else onClose();
     };
 
-    const showMerging = (show: boolean) => {
-        setMerging(show);
+    const mergeTicked = (name: string) => {
+        const ids = ticked.flat().map((row) => row.id);
+        changeRows((current) => mergeRows(current, ids, name));
         setTickedIds([]);
-        setChoosingName(false);
     };
 
-    const mergeTicked = (name: string) => {
-        const ids = ticked.map((row) => row.id);
-        changeRows((current) => mergeRows(current, ids, name));
-        showMerging(false);
+    const unmerge = (playerName: string) => {
+        changeRows((current) => unmergeRows(current, playerName));
+        setTickedIds([]);
     };
 
     const handleFiles = async (files: File[]) => {
@@ -227,8 +238,6 @@ function ImportWindow({
         setProgress(null);
     };
 
-    const accountName = (row: ImportRow) => row.name || 'Name not visible';
-
     const renderAmount = (row: ImportRow, field: (typeof amountFields)[number]) => (
         <AmountField
             label={`${field.label} for ${accountName(row)}`}
@@ -242,21 +251,186 @@ function ImportWindow({
     );
 
     const renderPlayer = (row: ImportRow) => (
-        <PlayerField
-            label={`Player for ${accountName(row)}`}
-            value={row.playerName}
-            knownNames={names?.known ?? []}
-            onChange={(playerName) => updateRow(row.id, { playerName })}
-        />
+        <div
+            data-player-field
+            onFocus={() => setTypingId(row.id)}
+            onBlur={(e) => {
+                // Moving to another player sets it there, so that field is not merged away first
+                if (!e.relatedTarget?.closest('[data-player-field]')) setTypingId(null);
+            }}
+        >
+            <PlayerField
+                label={`Player for ${accountName(row)}`}
+                value={row.playerName}
+                knownNames={names?.known ?? []}
+                onChange={(playerName) => updateRow(row.id, { playerName })}
+            />
+        </div>
     );
 
-    const renderTick = (row: ImportRow) => (
+    // Amounts that need checking are always shown
+    const needsCheck = (entry: ImportRow[]) => entry.some((row) => accountIssue(row) !== null);
+    const isEntryOpen = (entry: ImportRow[]) => needsCheck(entry) || entry.some((row) => openIds.includes(row.id));
+
+    const renderToggle = (entry: ImportRow[], label: string, text?: string) =>
+        needsCheck(entry) ? (
+            text && <span className="shrink-0 text-xs text-custom-secondary">{text}</span>
+        ) : (
+            <button
+                type="button"
+                onClick={() => {
+                    const ids = entry.map((row) => row.id);
+                    setOpenIds((current) =>
+                        isEntryOpen(entry) ? current.filter((id) => !ids.includes(id)) : [...current, ...ids]
+                    );
+                }}
+                tabIndex={-1}
+                aria-expanded={isEntryOpen(entry)}
+                aria-label={label}
+                className="shrink-0 flex items-center gap-1 -my-1 py-1.5 pl-2 text-xs text-custom-secondary cursor-pointer"
+            >
+                {text}
+                <ChevronDown size={14} className={`transition-transform ${isEntryOpen(entry) ? 'rotate-180' : ''}`} />
+            </button>
+        );
+
+    const keepOpen = (row: ImportRow) =>
+        setOpenIds((current) => (current.includes(row.id) ? current : [...current, row.id]));
+
+    const renderAmounts = (row: ImportRow) => (
+        // Stay open while typing, even once the amounts add up
+        <div className="grid grid-cols-4 gap-1.5" onFocus={() => keepOpen(row)}>
+            {amountFields.map((field) => (
+                <div key={field.key} className="min-w-0">
+                    <span aria-hidden="true" className="block text-xs text-custom-secondary mb-0.5">
+                        {field.label}
+                    </span>
+                    {renderAmount(row, field)}
+                </div>
+            ))}
+        </div>
+    );
+
+    const mergedLabel = (entry: ImportRow[]) => `${entry.length} merged: ${entry.map(accountName).join(', ')}`;
+
+    const renderUnmerge = (entry: ImportRow[]) => (
+        <button
+            type="button"
+            onClick={() => unmerge(entry[0].playerName)}
+            tabIndex={-1}
+            className="shrink-0 text-custom-primary underline text-xs py-1 cursor-pointer"
+        >
+            Unmerge
+        </button>
+    );
+
+    // Phones: amounts are usually right, so they stay folded away unless they need checking
+    const renderCard = (entry: ImportRow[]) => {
+        const [row] = entry;
+        const isMerged = entry.length > 1;
+        const title = isMerged ? row.playerName.trim() : accountName(row);
+        return (
+            <div key={row.id} className="border-b border-custom py-2 space-y-1.5">
+                <div className="flex items-center justify-between gap-2 text-sm">
+                    <label className="flex min-w-0 items-center gap-2.5 font-medium">
+                        {canMerge && renderTick(entry)}
+                        <span className="min-w-0">
+                            {isMerged ? <span className="break-words text-custom-primary">{title}</span> : renderAccountName(row)}
+                        </span>
+                    </label>
+                    {renderToggle(entry, `Amounts for ${title}: ${netSummary(entry)}`, netSummary(entry))}
+                </div>
+                {isMerged ? (
+                    <div className="flex items-center justify-between gap-2">
+                        <p className="min-w-0 break-words text-xs text-custom-secondary">{mergedLabel(entry)}</p>
+                        {renderUnmerge(entry)}
+                    </div>
+                ) : (
+                    <div className="flex items-center gap-2">
+                        <div className="flex-1 min-w-0">{renderPlayer(row)}</div>
+                        <PlayerTag name={row.playerName} knownNames={names?.known ?? []} />
+                        {renderRemove(row)}
+                    </div>
+                )}
+                {isEntryOpen(entry) &&
+                    entry.map((account) => (
+                        <div key={account.id} className={isMerged ? 'border-l-2 border-custom pl-2 space-y-1' : 'space-y-1.5'}>
+                            {isMerged && (
+                                <div className="flex items-center justify-between gap-2 text-sm">
+                                    {renderAccountName(account)}
+                                    {renderRemove(account)}
+                                </div>
+                            )}
+                            {renderAmounts(account)}
+                            <RowIssue row={account} />
+                        </div>
+                    ))}
+            </div>
+        );
+    };
+
+    // Wider screens: merged accounts share one line, with each account below it when opened
+    const renderTableRows = (entry: ImportRow[]) => {
+        const isMerged = entry.length > 1;
+        const accountRow = (row: ImportRow) => (
+            <tr
+                key={row.id}
+                className={isMerged ? 'bg-custom-surface-alt' : 'border-t border-custom'}
+                onFocus={isMerged ? () => keepOpen(row) : undefined}
+            >
+                <td className="py-2">{!isMerged && canMerge && renderTick(entry)}</td>
+                <td className={`py-2 pr-2 ${isMerged ? 'pl-3' : ''}`}>
+                    {renderAccountName(row)}
+                    <RowIssue row={row} />
+                </td>
+                {amountFields.map((field) => (
+                    <td key={field.key} className="py-2 px-1">{renderAmount(row, field)}</td>
+                ))}
+                <td className="py-2 px-1">{!isMerged && renderPlayer(row)}</td>
+                <td className="py-2 px-1">
+                    {!isMerged && <PlayerTag name={row.playerName} knownNames={names?.known ?? []} />}
+                </td>
+                <td className="py-2">{renderRemove(row)}</td>
+            </tr>
+        );
+        if (!isMerged) return accountRow(entry[0]);
+
+        const playerName = entry[0].playerName.trim();
+        return (
+            <Fragment key={entry[0].id}>
+                <tr className="border-t border-custom">
+                    <td className="py-2">{canMerge && renderTick(entry)}</td>
+                    <td className="py-2 pr-2 break-words text-custom-secondary">{mergedLabel(entry)}</td>
+                    {amountFields.map((field) => {
+                        const cents = sumCents(entry, field.key);
+                        return (
+                            <td key={field.key} className="py-2 px-1 text-center text-custom-primary">
+                                {cents === null ? '?' : formatCents(cents)}
+                            </td>
+                        );
+                    })}
+                    <td className="py-2 px-1">
+                        <div className="flex items-center justify-between gap-2">
+                            <span className="min-w-0 break-words font-medium text-custom-primary">{playerName}</span>
+                            {renderUnmerge(entry)}
+                        </div>
+                    </td>
+                    <td className="py-2 px-1"><PlayerTag name={playerName} knownNames={names?.known ?? []} /></td>
+                    <td className="py-2">{renderToggle(entry, `Accounts of ${playerName}`)}</td>
+                </tr>
+                {isEntryOpen(entry) && entry.map(accountRow)}
+            </Fragment>
+        );
+    };
+
+    const renderTick = (entry: ImportRow[]) => (
         <input
             type="checkbox"
-            checked={tickedIds.includes(row.id)}
-            onChange={() => toggleRow(row.id)}
-            aria-label={`Select ${accountName(row)} to merge`}
-            className="h-5 w-5 md:h-4 md:w-4 shrink-0 accent-[#EA2831] cursor-pointer"
+            checked={isTicked(entry)}
+            onChange={() => toggleEntry(entry)}
+            tabIndex={-1} // Tab goes from name to name; typing the same player also merges
+            aria-label={`Select ${entry.length > 1 ? entry[0].playerName.trim() : accountName(entry[0])} to merge`}
+            className="h-5 w-5 md:h-4 md:w-4 shrink-0 align-middle accent-[#EA2831] cursor-pointer"
         />
     );
 
@@ -301,7 +475,7 @@ function ImportWindow({
                     </button>
                 </div>
 
-                <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 py-4 space-y-4">
+                <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 py-3 sm:py-4 space-y-3 sm:space-y-4">
                     {namesFailed ? (
                         <div role="alert" className="flex flex-wrap items-center justify-between gap-3 text-sm text-red-400">
                             Past players could not be loaded.
@@ -350,17 +524,6 @@ function ImportWindow({
                                     <ImagePlus size={16} />
                                     {review.shots.length === 0 ? 'Choose screenshots' : 'Add more'}
                                 </button>
-                                {canMerge && (
-                                    <button
-                                        type="button"
-                                        onClick={() => showMerging(!isMerging)}
-                                        aria-pressed={isMerging}
-                                        className="bg-custom-surface hover:bg-custom-border text-custom-primary text-sm px-4 py-2 rounded flex items-center gap-2 transition-colors cursor-pointer"
-                                    >
-                                        <Merge size={16} />
-                                        {isMerging ? 'Stop merging' : 'Merge players'}
-                                    </button>
-                                )}
                                 <p role="status" className="flex items-center gap-2 text-sm text-custom-secondary">
                                     {isReading && <Loader2 className="animate-spin" size={16} />}
                                     {progress}
@@ -377,7 +540,8 @@ function ImportWindow({
 
                             {review.shots.length > 0 && (
                                 <p className="text-sm text-custom-primary">
-                                    {plural(review.shots.length, 'screenshot')} · {plural(rows.length, 'account')} ·{' '}
+                                    {plural(review.shots.length, 'screenshot')} · {plural(rows.length, 'account')}
+                                    {entries.length < rows.length && `, ${plural(entries.length, 'player')}`} ·{' '}
                                     <TotalStatus rows={rows} total={review.total} certain={review.certain} />
                                 </p>
                             )}
@@ -397,63 +561,16 @@ function ImportWindow({
 
                             {rows.length > 0 && (
                                 <>
-                                    {/* Above the list, so automatic merges are seen */}
-                                    {groups.map((group) => (
-                                        <div
-                                            key={playerKey(group.playerName)}
-                                            className="flex items-center justify-between gap-3 bg-custom-surface-alt border border-custom rounded-lg px-3 py-2 text-sm"
-                                        >
-                                            <p className="min-w-0 break-words text-custom-secondary">
-                                                <span className="text-custom-primary font-medium">{group.playerName}</span>
-                                                : {group.rowIds.length} accounts merged · In {formatCents(group.inCents)} · Out{' '}
-                                                {formatCents(group.cashOutCents)} · Net {formatSignedCents(group.netCents)}
-                                                {rows.some((row) => group.rowIds.includes(row.id) && accountIssue(row) === 'incomplete') &&
-                                                    ' (some amounts missing)'}
-                                            </p>
-                                            <button
-                                                type="button"
-                                                onClick={() => changeRows((current) => unmergeRows(current, group.playerName))}
-                                                aria-label={`Unmerge ${group.playerName}`}
-                                                className="shrink-0 text-custom-primary underline py-1 cursor-pointer"
-                                            >
-                                                Unmerge
-                                            </button>
-                                        </div>
-                                    ))}
-
-                                    {/* Mobile: stacked cards */}
-                                    <div className="md:hidden space-y-2">
-                                        {rows.map((row) => (
-                                            <div key={row.id} className="border border-custom rounded-lg p-2.5 space-y-2">
-                                                <div className="flex items-center gap-2.5">
-                                                    <label className="flex flex-1 min-w-0 items-center gap-2.5 text-sm font-medium">
-                                                        {isMerging && renderTick(row)}
-                                                        <span className="min-w-0">{renderAccountName(row)}</span>
-                                                    </label>
-                                                    <PlayerTag name={row.playerName} knownNames={names.known} />
-                                                    {renderRemove(row)}
-                                                </div>
-                                                {renderPlayer(row)}
-                                                <div className="grid grid-cols-4 gap-1.5">
-                                                    {amountFields.map((field) => (
-                                                        <div key={field.key} className="min-w-0">
-                                                            <span aria-hidden="true" className="block text-xs text-custom-secondary mb-0.5">
-                                                                {field.label}
-                                                            </span>
-                                                            {renderAmount(row, field)}
-                                                        </div>
-                                                    ))}
-                                                </div>
-                                                <RowIssue row={row} />
-                                            </div>
-                                        ))}
+                                    {/* Phones: compact list */}
+                                    <div className="md:hidden border-t border-custom">
+                                        {entries.map(renderCard)}
                                     </div>
 
                                     {/* Wider screens: table */}
                                     <table className="hidden md:table w-full table-fixed text-sm">
                                         <thead className="text-custom-secondary text-left">
                                             <tr>
-                                                {isMerging && <th className="w-8"><span className="sr-only">Select</span></th>}
+                                                <th className="w-8"><span className="sr-only">Select</span></th>
                                                 <th className="py-2 pr-2 font-medium">PokerNow name</th>
                                                 {amountFields.map((field) => (
                                                     <th key={field.key} className="w-[5.5rem] py-2 px-1 font-medium text-center">
@@ -466,25 +583,11 @@ function ImportWindow({
                                             </tr>
                                         </thead>
                                         <tbody>
-                                            {rows.map((row) => (
-                                                <tr key={row.id} className="border-t border-custom">
-                                                    {isMerging && <td className="py-2">{renderTick(row)}</td>}
-                                                    <td className="py-2 pr-2">
-                                                        {renderAccountName(row)}
-                                                        <RowIssue row={row} />
-                                                    </td>
-                                                    {amountFields.map((field) => (
-                                                        <td key={field.key} className="py-2 px-1">{renderAmount(row, field)}</td>
-                                                    ))}
-                                                    <td className="py-2 px-1">{renderPlayer(row)}</td>
-                                                    <td className="py-2 px-1">
-                                                        <PlayerTag name={row.playerName} knownNames={names.known} />
-                                                    </td>
-                                                    <td className="py-2">{renderRemove(row)}</td>
-                                                </tr>
-                                            ))}
+                                            {entries.map(renderTableRows)}
                                         </tbody>
                                     </table>
+
+                                    <MergeLog entries={entries} onUnmerge={unmerge} />
                                 </>
                             )}
                         </>
@@ -492,38 +595,41 @@ function ImportWindow({
                 </div>
 
                 <div className="border-t border-custom px-4 sm:px-6 py-3 space-y-3">
-                    {isMerging && ticked.length < 2 && (
-                        <p className="text-sm text-custom-secondary">Tick the accounts that belong to the same person.</p>
-                    )}
-                    {isMerging && choosingName && ticked.length >= 2 && (
-                        <div role="group" aria-label="Name to keep" className="flex flex-wrap items-center gap-2 text-sm max-h-32 overflow-y-auto">
+                    {canMerge && (
+                        <div role="group" aria-label="Merge accounts" className="flex flex-wrap items-center gap-2 text-sm max-h-32 overflow-y-auto">
                             <span className="text-custom-secondary">
-                                {nameChoices.length > 0 ? 'Keep which name?' : 'Enter a player name for one of them first.'}
+                                {ticked.length === 0
+                                    ? 'Same person twice? Tick both accounts to merge them.'
+                                    : ticked.length === 1
+                                      ? 'Tick another account of the same person.'
+                                      : nameChoices.length > 0
+                                        ? `Merge ${ticked.length} as:`
+                                        : 'Enter a player name for one of them first.'}
                             </span>
-                            {nameChoices.map((name) => (
+                            {ticked.length >= 2 &&
+                                nameChoices.map((name) => (
+                                    <button
+                                        key={playerKey(name)}
+                                        type="button"
+                                        onClick={() => mergeTicked(name)}
+                                        aria-label={`Merge as ${name}`}
+                                        className="max-w-full break-words bg-custom-surface hover:bg-custom-border text-custom-primary px-3 py-1.5 rounded transition-colors cursor-pointer"
+                                    >
+                                        {name}
+                                    </button>
+                                ))}
+                            {ticked.length > 0 && (
                                 <button
-                                    key={playerKey(name)}
                                     type="button"
-                                    onClick={() => mergeTicked(name)}
-                                    className="max-w-full break-words bg-custom-surface hover:bg-custom-border text-custom-primary px-3 py-1.5 rounded transition-colors cursor-pointer"
+                                    onClick={() => setTickedIds([])}
+                                    className="ml-auto text-custom-secondary underline py-1.5 cursor-pointer"
                                 >
-                                    {name}
+                                    Clear
                                 </button>
-                            ))}
+                            )}
                         </div>
                     )}
                     <div className="flex flex-wrap justify-end gap-2 text-sm">
-                        {isMerging && (
-                            <button
-                                type="button"
-                                onClick={() => setChoosingName((current) => !current)}
-                                disabled={ticked.length < 2}
-                                aria-expanded={choosingName && ticked.length >= 2}
-                                className="w-full sm:w-auto sm:mr-auto bg-custom-surface hover:bg-custom-border text-custom-primary px-4 py-2 rounded transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                            >
-                                Merge selected
-                            </button>
-                        )}
                         <button
                             type="button"
                             onClick={handleCancel}
