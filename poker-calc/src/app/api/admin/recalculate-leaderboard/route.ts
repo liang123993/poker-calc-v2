@@ -8,18 +8,19 @@ import Leaderboard from "@/models/Leaderboard";
 
 export async function POST(req: NextRequest) {
     try {
-        await dbConnect();
-        
-        // Get password from request body
+        const adminPassword = process.env.ADMIN_PASSWORD;
+        if (!adminPassword) {
+            return NextResponse.json({ error: "Server configuration error" }, { status: 500 });
+        }
+
         const { password } = await req.json();
-        
-        // Check password 
-        if (password !== 'liang123993') {
+        if (password !== adminPassword) {
             return NextResponse.json({ 
                 error: "Unauthorized" 
             }, { status: 401 });
         }
 
+        await dbConnect();
         console.log("🔄 Starting leaderboard recalculation...");
 
         // Step 1: Clear existing leaderboard
