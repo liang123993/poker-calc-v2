@@ -3,7 +3,8 @@ import React, { useState } from 'react';
 interface PasswordModalProps {
     isOpen: boolean;
     onClose: () => void;
-    onSuccess: () => void;
+    onSuccess: (password: string, notify: boolean) => void;
+    allowDiscord?: boolean;
     title?: string;
 }
 
@@ -11,6 +12,7 @@ export default function PasswordModal({
     isOpen, 
     onClose, 
     onSuccess,
+    allowDiscord,
     title = "Enter Password"
 }: PasswordModalProps) {
     const [password, setPassword] = useState('');
@@ -19,8 +21,9 @@ export default function PasswordModal({
 
     if (!isOpen) return null;
 
-    const handleSubmit = async (e: React.FormEvent) => {
+    const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
+        const notify = new FormData(e.currentTarget).has('discord');
         setIsVerifying(true);
         setError('');
         
@@ -36,7 +39,7 @@ export default function PasswordModal({
             const data = await response.json();
             
             if (response.ok && data.success) {
-                onSuccess();
+                onSuccess(password, notify);
                 setPassword('');
                 setError('');
             } else {
@@ -75,6 +78,12 @@ export default function PasswordModal({
                         autoFocus
                     />
                     
+                    {allowDiscord && (
+                        <label className="flex gap-2 mb-4 text-sm text-custom-primary">
+                            <input type="checkbox" name="discord" disabled={isVerifying} />
+                            DM linked winners their settlement after saving. Beem splits need manual editing and may be outside GG.
+                        </label>
+                    )}
                     {error && (
                         <p className="text-red-400 text-sm mb-4">{error}</p>
                     )}

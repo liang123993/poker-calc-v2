@@ -1,6 +1,7 @@
 // src/app/api/games/route.ts
 import { NextRequest, NextResponse } from "next/server";
 import { dbConnect } from "@/lib/mongoose";
+import { notifyWinners } from "@/lib/discord";
 import Game from "@/models/Game";
 import Player from "@/models/Player";
 import Leaderboard from "@/models/Leaderboard";
@@ -74,6 +75,9 @@ export async function POST(req: NextRequest) {
         const body = await req.json();
         const { title, groupId, players, transfers, aliases } = body;
         
+        if (body.notify === true && (!process.env.ADMIN_PASSWORD || body.password !== process.env.ADMIN_PASSWORD)) {
+            return NextResponse.json({ error: "Incorrect password" }, { status: 401 });
+        }
         if (!title || !groupId || !players || !Array.isArray(players) || players.length < 2) {
             return NextResponse.json({ 
                 error: "Missing required fields or invalid data" 
@@ -143,13 +147,19 @@ export async function POST(req: NextRequest) {
         const aliasesSaved = await saveAliases(newGame.groupId, aliases);
         
         const gameNumbers = await saveGameNumbers(newGame.groupId);
+        const gameNumber = gameNumbers?.get(String(newGame._id));
+        const discord = body.notify === true
+            ? await notifyWinners(String(newGame.groupId), newGame.transfers, gameNumber)
+                .catch(() => "Discord skipped. Check player mappings and transfer amounts.")
+            : undefined;
         
         return NextResponse.json({
             success: true,
             game: {
                 ...newGame.toObject(),
-                gameNumber: gameNumbers?.get(String(newGame._id))
+                gameNumber
             },
+            discord,
             message: "Game saved successfully",
             aliasesSaved
         });

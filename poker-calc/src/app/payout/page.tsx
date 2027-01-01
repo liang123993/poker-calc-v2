@@ -261,7 +261,7 @@ export default function PayoutPage() {
     };
 
     // Save game to database
-    const saveGameToDatabase = async (gameTitle: string) => {
+    const saveGameToDatabase = async (gameTitle: string, password: string, notify: boolean) => {
         if (!selectedGroupId) {
             throw new Error("No group selected");
         }
@@ -294,7 +294,7 @@ export default function PayoutPage() {
                 headers: {
                     'Content-Type': 'application/json',
                 },
-                body: JSON.stringify(gameData),
+                body: JSON.stringify(notify ? { ...gameData, notify: true, password } : gameData),
             });
 
             if (!response.ok) {
@@ -751,10 +751,11 @@ export default function PayoutPage() {
             <PasswordModal
                 isOpen={showPasswordModal}
                 onClose={() => setShowPasswordModal(false)}
-                onSuccess={async () => {
+                allowDiscord
+                onSuccess={async (password, notify) => {
                     setShowPasswordModal(false);
                     try {
-                        const result = await saveGameToDatabase(pendingGameTitle);
+                        const result = await saveGameToDatabase(pendingGameTitle, password, notify);
                         setShowSummary(false);
                         const savedNumber = result.game?.gameNumber;
                         const messages = [savedNumber ? `Game #${savedNumber} saved successfully!` : 'Game saved successfully!'];
@@ -764,13 +765,14 @@ export default function PayoutPage() {
                                 'If you took a screenshot, take a new one from Game History.'
                             );
                         }
+                        if (result.discord) messages.push(result.discord);
                         if (result.aliasesSaved === false) messages.push('The PokerNow names were not remembered.');
                         alert(messages.join('\n\n'));
                         setPlayers([]); // Clear the form
                         setLastImport(null);
                         setPendingGameTitle("");
                     } catch (error) {
-                        alert('Failed to save game. Please try again.');
+                        alert('Save unconfirmed. Check Game History and Discord before retrying.');
                         setShowSummary(true); // Keep summary open on error
                     }
                 }}
