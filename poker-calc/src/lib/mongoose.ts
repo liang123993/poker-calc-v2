@@ -22,6 +22,10 @@ export async function dbConnect() {
     if (!cached.promise) {
         const opts = {
             bufferCommands: false,
+            // Each warm Vercel instance has its own pool per MongoDB server.
+            maxPoolSize: 5,
+            minPoolSize: 0,
+            maxIdleTimeMS: 60000,
         };
 
         cached.promise = mongoose.connect(MONGODB_URI as string, opts).then((mongoose) => {
