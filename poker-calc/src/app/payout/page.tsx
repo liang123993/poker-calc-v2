@@ -36,7 +36,7 @@ export default function PayoutPage() {
         selectedGroup, 
         setSelectedGroupId, 
         loading: groupsLoading 
-    } = useGroupSelection('payout-selected-group');
+    } = useGroupSelection();
 
     // Fetch player names from database (filtered by selected group)
     useEffect(() => {

@@ -20,7 +20,7 @@ export default function PnlPage() {
         selectedGroup,
         setSelectedGroupId,
         loading: groupsLoading
-    } = useGroupSelection('pnl-selected-group');
+    } = useGroupSelection();
 
     // Load player names whenever the group changes
     useEffect(() => {

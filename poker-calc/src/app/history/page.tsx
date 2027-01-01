@@ -176,7 +176,7 @@ export default function GameHistoryPage() {
         selectedGroup, 
         setSelectedGroupId, 
         loading: groupsLoading 
-    } = useGroupSelection('history-selected-group');
+    } = useGroupSelection();
 
     const fetchGames = useCallback(async () => {
         if (!selectedGroupId) return;

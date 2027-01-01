@@ -42,11 +42,11 @@ export async function GET(req: NextRequest) {
                         games: 0 // Remove the games array from output
                     }
                 },
-                { $sort: { "stats.totalGames": -1, createdAt: -1 } }
+                { $sort: { createdAt: -1, _id: -1 } }
             ]);
         } else {
             groups = await Group.find({ isActive: true })
-                .sort({ "stats.totalGames": -1, createdAt: -1 })
+                .sort({ createdAt: -1, _id: -1 })
                 .lean();
         }
         

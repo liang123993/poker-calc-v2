@@ -20,7 +20,7 @@ export default function LeaderboardPage() {
         selectedGroup, 
         setSelectedGroupId, 
         loading: groupsLoading 
-    } = useGroupSelection('leaderboard-selected-group');
+    } = useGroupSelection();
 
     useEffect(() => {
         if (selectedGroupId) {

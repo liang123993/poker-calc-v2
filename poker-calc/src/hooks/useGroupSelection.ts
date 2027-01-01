@@ -12,29 +12,11 @@ interface UseGroupSelectionReturn {
     refreshGroups: () => Promise<void>;
 }
 
-export function useGroupSelection(storageKey: string): UseGroupSelectionReturn {
+export function useGroupSelection(): UseGroupSelectionReturn {
     const [groups, setGroups] = useState<Group[]>([]);
-    const [selectedGroupId, setSelectedGroupIdState] = useState<string | null>(null);
+    const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
-
-    // Load selected group from localStorage
-    useEffect(() => {
-        const saved = localStorage.getItem(storageKey);
-        if (saved) {
-            setSelectedGroupIdState(saved);
-        }
-    }, [storageKey]);
-
-    // Save selected group to localStorage
-    const setSelectedGroupId = (groupId: string | null) => {
-        setSelectedGroupIdState(groupId);
-        if (groupId) {
-            localStorage.setItem(storageKey, groupId);
-        } else {
-            localStorage.removeItem(storageKey);
-        }
-    };
 
     // Fetch groups
     const fetchGroups = async () => {
@@ -51,15 +33,7 @@ export function useGroupSelection(storageKey: string): UseGroupSelectionReturn {
             const fetchedGroups = data.groups || [];
             setGroups(fetchedGroups);
             
-            // Auto-select group if none selected
-            if (!selectedGroupId && fetchedGroups.length > 0) {
-                // Default to group with most games, or first group if none have games
-                const defaultGroup = fetchedGroups.reduce((prev: Group, current: Group) => 
-                    current.stats.totalGames > prev.stats.totalGames ? current : prev
-                );
-                setSelectedGroupId(defaultGroup._id);
-            }
-            
+            setSelectedGroupId(current => current ?? fetchedGroups[0]?._id ?? null);
         } catch (err) {
             setError(err instanceof Error ? err.message : 'An error occurred');
         } finally {
