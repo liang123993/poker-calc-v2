@@ -6,7 +6,7 @@ export async function POST(request: Request) {
     /^https:\/\/(?:www\.)?pokernow\.(?:com|club)\/games\/([\w-]{1,100})\/?(?:[?#].*)?$/i.exec(body.link.trim());
   if (!game) return Response.json({ error: 'Paste a PokerNow game link ending in /games/…' }, { status: 400 });
 
-  const scale = body.wholeUnits === true ? 100 : 1;
+  const scale = body.wholeUnits === false ? 1 : 100;
   function cents(value: unknown) {
     if (typeof value !== 'number' || !Number.isSafeInteger(value * scale)) throw new Error();
     return value * scale;

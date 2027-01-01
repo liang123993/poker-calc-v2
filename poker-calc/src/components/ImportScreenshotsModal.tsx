@@ -148,7 +148,7 @@ function ImportWindow({
     const isTicked = (entry: ImportRow[]) => entry.every((row) => tickedIds.includes(row.id));
     const ticked = entries.filter(isTicked);
     const [link, setLink] = useState('');
-    const [wholeUnits, setWholeUnits] = useState(false);
+    const [wholeUnits, setWholeUnits] = useState(true);
     const linked = mode === 'link' || review.shots[0]?.fromLink;
     const isReading = progress !== null;
     const isEditing = initialReview.shots.length > 0;
@@ -533,8 +533,8 @@ function ImportWindow({
                                     <select aria-label="PokerNow amount units" value={wholeUnits ? 'whole' : 'cents'}
                                         className="rounded bg-custom-surface text-custom-primary px-2" disabled={isReading}
                                         onChange={e => setWholeUnits(e.target.value === 'whole')}>
+                                        <option value="whole">1:1 units (5000 = $5000)</option>
                                         <option value="cents">Cents (5000 = $50)</option>
-                                        <option value="whole">Whole units (5000 = $5000)</option>
                                     </select>
                                     <button type="button" disabled={isReading || !link.trim()} onClick={fetchLedger}
                                         className="rounded bg-custom-primary text-white px-4 py-2 disabled:opacity-50 cursor-pointer">
@@ -649,6 +649,23 @@ function ImportWindow({
                 <div className="border-t border-custom px-4 sm:px-6 py-3 space-y-3">
                     {canMerge && (
                         <div role="group" aria-label="Merge accounts" className="flex flex-wrap items-center gap-2 text-sm max-h-32 overflow-y-auto">
+                            <button
+                                type="button"
+                                onClick={() => setTickedIds(rows.map(row => row.id))}
+                                disabled={ticked.length === entries.length}
+                                className="text-custom-primary underline py-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-default"
+                            >
+                                Select all
+                            </button>
+                            {ticked.length > 0 && (
+                                <button
+                                    type="button"
+                                    onClick={() => setTickedIds([])}
+                                    className="text-custom-secondary underline py-1.5 cursor-pointer"
+                                >
+                                    Clear
+                                </button>
+                            )}
                             <span className="text-custom-secondary">
                                 {ticked.length === 0
                                     ? 'Same person twice? Tick both accounts to merge them.'
@@ -670,15 +687,6 @@ function ImportWindow({
                                         {name}
                                     </button>
                                 ))}
-                            {ticked.length > 0 && (
-                                <button
-                                    type="button"
-                                    onClick={() => setTickedIds([])}
-                                    className="ml-auto text-custom-secondary underline py-1.5 cursor-pointer"
-                                >
-                                    Clear
-                                </button>
-                            )}
                         </div>
                     )}
                     <div className="flex flex-wrap justify-end gap-2 text-sm">
