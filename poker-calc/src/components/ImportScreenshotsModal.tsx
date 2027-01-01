@@ -22,7 +22,7 @@ import {
 import MergeLog from './MergeLog';
 
 interface ImportScreenshotsModalProps {
-    isOpen: boolean;
+    mode: 'screenshots' | 'link' | 'edit' | null;
     groupId: string | null;
     initialReview?: Review; // an earlier import to edit again
     onClose: () => void;
@@ -51,7 +51,7 @@ const plural = (count: number, word: string) => `${count} ${word}${count === 1 ?
 
 function TotalStatus({ rows, total, certain }: { rows: ImportRow[]; total: TableTotal | null; certain: boolean }) {
     const { status, difference } = compareTotal(rows, total);
-    if (status === 'missing') {
+    if (!total || status === 'missing') {
         return (
             <span className="text-yellow-200">
                 Table total not visible. Check that every player is listed once.
@@ -71,6 +71,10 @@ function TotalStatus({ rows, total, certain }: { rows: ImportRow[]; total: Table
             </span>
         );
     }
+    const net = total.outCents + total.stackCents - total.inCents;
+    if (status === 'match' && net !== 0) {
+        return <span className="text-yellow-200">Ledger net {formatSignedCents(net)}. Check for an unfinished hand or missing chips.</span>;
+    }
     if (status === 'match') return <span className="text-green-400">Matches table total&nbsp;✓</span>;
 
     const parts = difference
@@ -89,18 +93,19 @@ function TotalStatus({ rows, total, certain }: { rows: ImportRow[]; total: Table
     );
 }
 
-export default function ImportScreenshotsModal({ isOpen, groupId, initialReview, onClose, onFill }: ImportScreenshotsModalProps) {
+export default function ImportScreenshotsModal({ mode, groupId, initialReview, onClose, onFill }: ImportScreenshotsModalProps) {
     // Mounted only while open, so every import starts from its props and closing stops any reading
-    if (!isOpen || !groupId) return null;
-    return <ImportWindow key={groupId} groupId={groupId} initialReview={initialReview} onClose={onClose} onFill={onFill} />;
+    if (!mode || !groupId) return null;
+    return <ImportWindow key={groupId} mode={mode} groupId={groupId} initialReview={initialReview} onClose={onClose} onFill={onFill} />;
 }
 
 function ImportWindow({
+    mode,
     groupId,
     initialReview = emptyReview,
     onClose,
     onFill,
-}: { groupId: string } & Pick<ImportScreenshotsModalProps, 'initialReview' | 'onClose' | 'onFill'>) {
+}: { groupId: string } & Pick<ImportScreenshotsModalProps, 'mode' | 'initialReview' | 'onClose' | 'onFill'>) {
     const titleId = useId();
     const fileInput = useRef<HTMLInputElement>(null);
     // Replaced on every mount and marked closed on unmount, so late results can be ignored
@@ -142,6 +147,9 @@ function ImportWindow({
     const entries = listEntries(rows, typingId);
     const isTicked = (entry: ImportRow[]) => entry.every((row) => tickedIds.includes(row.id));
     const ticked = entries.filter(isTicked);
+    const [link, setLink] = useState('');
+    const [wholeUnits, setWholeUnits] = useState(false);
+    const linked = mode === 'link' || review.shots[0]?.fromLink;
     const isReading = progress !== null;
     const isEditing = initialReview.shots.length > 0;
     const canMerge = entries.length >= 2;
@@ -189,6 +197,29 @@ function ImportWindow({
     const unmerge = (playerName: string) => {
         changeRows((current) => unmergeRows(current, playerName));
         setTickedIds([]);
+    };
+
+    const fetchLedger = async () => {
+        if (!names || isReading || review.shots.length) return;
+        setErrors([]);
+        setProgress('Fetching ledger...');
+        try {
+            const response = await fetch('/api/pokernow', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ link, wholeUnits }),
+            });
+            const ledger = await response.json();
+            if (!response.ok) {
+                setErrors([ledger.error]);
+                return;
+            }
+            setReview(addShots(emptyReview, [ledger], names));
+        } catch {
+            setErrors(['Unable to fetch the ledger. Try again or use screenshots.']);
+        } finally {
+            setProgress(null);
+        }
     };
 
     const handleFiles = async (files: File[]) => {
@@ -463,7 +494,7 @@ function ImportWindow({
             >
                 <div className="flex justify-between items-center px-4 sm:px-6 py-3 border-b border-custom">
                     <h3 id={titleId} className="text-xl font-bold text-custom-primary">
-                        {isEditing ? 'Edit import' : 'Import screenshots'}
+                        {isEditing ? 'Edit import' : linked ? 'Import from PokerNow link' : 'Import screenshots'}
                     </h3>
                     <button
                         type="button"
@@ -494,7 +525,24 @@ function ImportWindow({
                         </p>
                     ) : (
                         <>
-                            {review.shots.length === 0 && (
+                            {linked && review.shots.length === 0 && (
+                                <div className="flex flex-wrap gap-2 text-sm">
+                                    <input type="url" aria-label="PokerNow game link" placeholder="https://www.pokernow.com/games/…"
+                                        className="min-w-0 flex-auto rounded bg-custom-surface text-custom-primary px-3 py-2 border border-custom"
+                                        value={link} disabled={isReading} onChange={e => setLink(e.target.value)} />
+                                    <select aria-label="PokerNow amount units" value={wholeUnits ? 'whole' : 'cents'}
+                                        className="rounded bg-custom-surface text-custom-primary px-2" disabled={isReading}
+                                        onChange={e => setWholeUnits(e.target.value === 'whole')}>
+                                        <option value="cents">Cents (5000 = $50)</option>
+                                        <option value="whole">Whole units (5000 = $5000)</option>
+                                    </select>
+                                    <button type="button" disabled={isReading || !link.trim()} onClick={fetchLedger}
+                                        className="rounded bg-custom-primary text-white px-4 py-2 disabled:opacity-50 cursor-pointer">
+                                        Fetch ledger
+                                    </button>
+                                </div>
+                            )}
+                            {!linked && review.shots.length === 0 && (
                                 <p className="text-sm text-custom-secondary">
                                     Add screenshots of the PokerNow ledger, in any order. If it does not fit on one
                                     screen, let them overlap by at least one player. Images stay on this device.
@@ -502,28 +550,32 @@ function ImportWindow({
                             )}
 
                             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                                <input
-                                    ref={fileInput}
-                                    type="file"
-                                    accept="image/*"
-                                    multiple
-                                    hidden
-                                    aria-label="Screenshots"
-                                    onChange={(e) => {
-                                        const files = Array.from(e.target.files ?? []);
-                                        e.target.value = ''; // allow choosing the same file again
-                                        handleFiles(files);
-                                    }}
-                                />
-                                <button
-                                    type="button"
-                                    onClick={() => fileInput.current?.click()}
-                                    disabled={isReading}
-                                    className="bg-custom-surface hover:bg-custom-border text-custom-primary text-sm px-4 py-2 rounded flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                                >
-                                    <ImagePlus size={16} />
-                                    {review.shots.length === 0 ? 'Choose screenshots' : 'Add more'}
-                                </button>
+                                {!linked && (
+                                    <>
+                                        <input
+                                            ref={fileInput}
+                                            type="file"
+                                            accept="image/*"
+                                            multiple
+                                            hidden
+                                            aria-label="Screenshots"
+                                            onChange={(e) => {
+                                                const files = Array.from(e.target.files ?? []);
+                                                e.target.value = ''; // allow choosing the same file again
+                                                handleFiles(files);
+                                            }}
+                                        />
+                                        <button
+                                            type="button"
+                                            onClick={() => fileInput.current?.click()}
+                                            disabled={isReading}
+                                            className="bg-custom-surface hover:bg-custom-border text-custom-primary text-sm px-4 py-2 rounded flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                                        >
+                                            <ImagePlus size={16} />
+                                            {review.shots.length === 0 ? 'Choose screenshots' : 'Add more'}
+                                        </button>
+                                    </>
+                                )}
                                 <p role="status" className="flex items-center gap-2 text-sm text-custom-secondary">
                                     {isReading && <Loader2 className="animate-spin" size={16} />}
                                     {progress}
@@ -540,7 +592,7 @@ function ImportWindow({
 
                             {review.shots.length > 0 && (
                                 <p className="text-sm text-custom-primary">
-                                    {plural(review.shots.length, 'screenshot')} · {plural(rows.length, 'account')}
+                                    {linked ? 'PokerNow ledger' : plural(review.shots.length, 'screenshot')} · {plural(rows.length, 'account')}
                                     {entries.length < rows.length && `, ${plural(entries.length, 'player')}`} ·{' '}
                                     <TotalStatus rows={rows} total={review.total} certain={review.certain} />
                                 </p>
@@ -670,7 +722,7 @@ function ImportWindow({
                         <p id={`${titleId}-cancel-text`} className="text-custom-secondary mb-6">
                             {isEditing
                                 ? 'Your changes to this import will be lost. Payout stays as it is.'
-                                : 'The screenshots and any changes you made here will be lost.'}
+                                : 'The imported ledger and any changes you made here will be lost.'}
                         </p>
                         <div className="flex justify-end gap-2">
                             <button

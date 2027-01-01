@@ -6,7 +6,7 @@ import { Player, Transfer } from "@/types/player";
 import Header from "@/components/Header";
 import GroupSelector from "@/components/GroupSelector";
 import { useGroupSelection } from "@/hooks/useGroupSelection";
-import { Plus, Trash2, Calculator, Loader2, ImagePlus, Pencil } from "lucide-react";
+import { Plus, Trash2, Calculator, Loader2, ImagePlus, Link2, Pencil } from "lucide-react";
 import PayoutSummaryModal from "@/components/PayoutSummaryModal";
 import PasswordModal from "@/components/PasswordModal";
 import ImportScreenshotsModal from "@/components/ImportScreenshotsModal";
@@ -19,7 +19,7 @@ export default function PayoutPage() {
     const [players, setPlayers] = useState<Player[]>([]);
     const [showSummary, setShowSummary] = useState(false);
     const [showPasswordModal, setShowPasswordModal] = useState(false);
-    const [importWindow, setImportWindow] = useState<'new' | 'edit' | null>(null);
+    const [importWindow, setImportWindow] = useState<'screenshots' | 'link' | 'edit' | null>(null);
     // The import behind the filled rows, kept until the game is saved so it can be edited again
     const [lastImport, setLastImport] = useState<{ groupId: string; review: Review; filled: Player[] } | null>(null);
     const [dropdownOpen, setDropdownOpen] = useState<string | null>(null);
@@ -391,7 +391,7 @@ export default function PayoutPage() {
                     <div className={`sm:hidden mb-6 ${isSubmitting ? 'opacity-50' : ''}`}>
                         {players.length === 0 ? (
                             <div className="bg-custom-background border border-dashed border-custom rounded-lg p-8 text-center text-custom-secondary">
-                                No players yet. Add them or import PokerNow screenshots below.
+                                No players yet. Add them or import a PokerNow ledger below.
                             </div>
                         ) : (
                             <div className="space-y-1.5">
@@ -641,7 +641,7 @@ export default function PayoutPage() {
                     </div>
 
                     <div className={`flex flex-col gap-4 sm:flex-row sm:justify-between sm:items-center mb-6 ${isSubmitting ? 'opacity-50' : ''}`}>
-                        <div className="flex flex-col gap-2 sm:flex-row">
+                        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
                             <button
                                 onClick={addPlayer}
                                 disabled={isSubmitting}
@@ -651,12 +651,20 @@ export default function PayoutPage() {
                                 Add Player
                             </button>
                             <button
-                                onClick={() => setImportWindow('new')}
+                                onClick={() => setImportWindow('screenshots')}
                                 disabled={!selectedGroupId || groupsLoading || isSubmitting}
                                 className="bg-custom-surface hover:bg-custom-border text-custom-primary px-4 py-2 rounded flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                             >
                                 <ImagePlus size={16} />
                                 Import screenshots
+                            </button>
+                            <button
+                                onClick={() => setImportWindow('link')}
+                                disabled={!selectedGroupId || groupsLoading || isSubmitting}
+                                className="bg-custom-surface hover:bg-custom-border text-custom-primary px-4 py-2 rounded flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                                <Link2 size={16} />
+                                PokerNow link
                             </button>
                             {lastImport && lastImport.groupId === selectedGroupId && (
                                 <button
@@ -741,7 +749,7 @@ export default function PayoutPage() {
             />
 
             <ImportScreenshotsModal
-                isOpen={importWindow !== null}
+                mode={importWindow}
                 groupId={selectedGroupId}
                 initialReview={importWindow === 'edit' ? lastImport?.review : undefined}
                 onClose={() => setImportWindow(null)}

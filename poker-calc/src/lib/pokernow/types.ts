@@ -13,6 +13,7 @@ export interface TableTotal {
 }
 
 export interface ParsedScreenshot {
+  fromLink?: boolean;
   accounts: ParsedAccount[];
   total: TableTotal | null;
 }
