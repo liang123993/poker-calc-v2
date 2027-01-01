@@ -4,7 +4,7 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { playerKey, playerStatus } from '@/lib/pokernow/names';
 import { accountIssue } from '@/lib/pokernow/combine';
-import { ImportRow } from '@/lib/pokernow/types';
+import { AmountField as AmountKey, ImportRow } from '@/lib/pokernow/types';
 
 const inputClass =
     'w-full bg-custom-surface-alt border rounded py-1.5 text-base sm:text-sm text-custom-primary placeholder-custom-secondary focus:outline-none focus:border-custom-primary';
@@ -12,6 +12,21 @@ const inputClass =
 export const formatCents = (cents: number) => (cents / 100).toFixed(2);
 
 export const formatSignedCents = (cents: number) => `${cents > 0 ? '+' : ''}${formatCents(cents)}`;
+
+export const accountName = (row: ImportRow) => row.name || 'Name not visible';
+
+export function sumCents(rows: ImportRow[], field: AmountKey): number | null {
+    return rows.reduce<number | null>((sum, row) => {
+        const cents = row[field];
+        return sum === null || cents === null ? null : sum + cents;
+    }, 0);
+}
+
+export function netSummary(rows: ImportRow[]) {
+    const inCents = sumCents(rows, 'inCents');
+    const netCents = sumCents(rows, 'netCents');
+    return `In ${inCents === null ? '?' : formatCents(inCents)} · Net ${netCents === null ? '?' : formatSignedCents(netCents)}`;
+}
 
 interface AmountFieldProps {
     label: string;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { playerKey, playerStatus, pokerNowKey, suggestPlayer } from './names';
+import { playerKey, playerStatus, pokerNowKey, similarNames, suggestPlayer } from './names';
 
 describe('keys', () => {
   it('playerKey ignores case and spacing only', () => {
@@ -46,5 +46,30 @@ describe('playerStatus', () => {
     expect(playerStatus(' ALEX ', ['Alex'])).toBe('existing');
     expect(playerStatus('lan', ['Ian'])).toBe('new');
     expect(playerStatus('  ', ['Ian'])).toBe('empty');
+  });
+});
+
+describe('similarNames', () => {
+  it.each([
+    ['Sam', 'sam2'],
+    ['Sam', 'sammy'],
+    ['river_king', 'River King 99'],
+    ['Steven', 'Stephen'],
+    ['Richard', 'Richie'],
+    ['Ian', 'lan'],
+    ['123', '123'],
+  ])('lists %s with %s', (a, b) => {
+    expect(similarNames(a, b)).toBe(true);
+    expect(similarNames(b, a)).toBe(true);
+  });
+
+  it.each([
+    ['Sam', 'Pam'],
+    ['Jo', 'Jordan'],
+    ['Edwin', 'Liang'],
+    ['!!', '??'],
+    ['', 'Sam'],
+  ])('keeps %s apart from %s', (a, b) => {
+    expect(similarNames(a, b)).toBe(false);
   });
 });

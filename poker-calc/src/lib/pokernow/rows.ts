@@ -1,5 +1,5 @@
 import { countGaps } from './combine';
-import { playerKey, suggestPlayer } from './names';
+import { playerKey, similarNames, suggestPlayer } from './names';
 import type { AmountField, CombinedLedger, ImportRow, PayoutImport, RememberedName } from './types';
 
 const AMOUNTS: AmountField[] = ['inCents', 'outCents', 'stackCents', 'netCents'];
@@ -105,6 +105,32 @@ export function mergedGroups(
     }));
 }
 
+/**
+ * One entry per player for the list, with similar PokerNow names next to each other. The row in
+ * `typingId` stays on its own, so that passing through another player's name does not merge it.
+ */
+export function listEntries(rows: ImportRow[], typingId: string | null = null): ImportRow[][] {
+  const grouped = new Map<string, ImportRow[]>();
+  for (const row of rows) {
+    const player = row.id === typingId ? '' : playerKey(row.playerName);
+    const key = player ? `player:${player}` : `row:${row.id}`;
+    grouped.set(key, [...(grouped.get(key) ?? []), row]);
+  }
+
+  // Only names as read count, so the list does not move while players are typed.
+  const similar = (a: ImportRow[], b: ImportRow[]) =>
+    a.some((x) => b.some((y) => x.name !== null && y.name !== null && similarNames(x.name, y.name)));
+  let waiting = Array.from(grouped.values());
+  const entries: ImportRow[][] = [];
+  while (waiting.length > 0) {
+    const [first, ...others] = waiting;
+    const near = others.filter((entry) => similar(first, entry));
+    entries.push(first, ...near);
+    waiting = others.filter((entry) => !near.includes(entry));
+  }
+  return entries;
+}
+
 export function mergeRows(rows: ImportRow[], ids: string[], playerName: string): ImportRow[] {
   const key = playerKey(playerName);
   if (!key) return rows;
@@ -122,8 +148,9 @@ export function mergeRows(rows: ImportRow[], ids: string[], playerName: string):
 export function unmergeRows(rows: ImportRow[], playerName: string): ImportRow[] {
   const key = playerKey(playerName);
   const group = rows.filter((row) => key && playerKey(row.playerName) === key);
-  // The row that had this name before the merge keeps it.
-  const keeper = group.find((row) => row.preMergeName === null) ?? group[0];
+  // The row that had this name before the merge keeps it, ideally the one read with that name.
+  const unchanged = group.filter((row) => row.preMergeName === null);
+  const keeper = unchanged.find((row) => row.name && playerKey(row.name) === key) ?? unchanged[0] ?? group[0];
   return rows.map((row) => {
     if (!group.includes(row)) return row;
     if (row === keeper) return changeRow(row, { playerName: row.playerName, preMergeName: null });

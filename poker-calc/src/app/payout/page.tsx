@@ -10,8 +10,10 @@ import { Plus, Trash2, Calculator, Loader2, ImagePlus, Pencil } from "lucide-rea
 import PayoutSummaryModal from "@/components/PayoutSummaryModal";
 import PasswordModal from "@/components/PasswordModal";
 import ImportScreenshotsModal from "@/components/ImportScreenshotsModal";
+import MergeLog from "@/components/MergeLog";
 import { PayoutImport } from "@/lib/pokernow/types";
 import { Review } from "@/lib/pokernow/review";
+import { listEntries } from "@/lib/pokernow/rows";
 
 export default function PayoutPage() {
     const [players, setPlayers] = useState<Player[]>([]);
@@ -392,15 +394,15 @@ export default function PayoutPage() {
                                 No players yet. Add them or import PokerNow screenshots below.
                             </div>
                         ) : (
-                            <div className="space-y-2">
+                            <div className="space-y-1.5">
                                 {players.map((player, index) => (
                                     <div
                                         key={player.id}
-                                        className={`bg-custom-background border rounded-lg p-2.5 space-y-2 ${
+                                        className={`bg-custom-background border rounded-lg p-2 space-y-1.5 ${
                                             index % 2 === 0 ? "border-[#8C4A4C]" : "border-[#8C6F3C]"
                                         }`}
                                     >
-                                        {/* Row 1: name + delete */}
+                                        {/* Row 1: name, net, delete */}
                                         <div className="flex items-center gap-2">
                                             <div className="relative flex-1 min-w-0">
                                                 <input
@@ -413,26 +415,16 @@ export default function PayoutPage() {
                                                         }
                                                     }}
                                                     onBlur={() => {
-                                                        setTimeout(() => setDropdownOpen(null), 150);
+                                                        setTimeout(() => setDropdownOpen((open) => (open === player.id ? null : open)), 150);
                                                     }}
                                                     disabled={isSubmitting}
-                                                    className="w-full bg-custom-surface-alt border border-custom rounded px-3 py-1.5 text-sm text-custom-primary placeholder-custom-secondary focus:outline-none focus:border-custom-primary disabled:opacity-50 disabled:cursor-not-allowed"
+                                                    className="w-full bg-custom-surface-alt border border-custom rounded px-2.5 py-1 text-base text-custom-primary placeholder-custom-secondary focus:outline-none focus:border-custom-primary disabled:opacity-50 disabled:cursor-not-allowed"
                                                     placeholder="Player name"
                                                     id={`player-input-mobile-${player.id}`}
                                                 />
 
                                                 {dropdownOpen === player.id && getFilteredNames(player.id).length > 0 && !isSubmitting && (
-                                                    <div className="fixed z-50 bg-custom-surface-alt border border-custom rounded-md shadow-lg max-h-40 overflow-y-auto"
-                                                        style={(() => {
-                                                            const element = document.getElementById(`player-input-mobile-${player.id}`);
-                                                            if (!element) return {};
-                                                            const rect = element.getBoundingClientRect();
-                                                            return {
-                                                                top: `${rect.bottom + window.scrollY + 4}px`,
-                                                                left: `${rect.left + window.scrollX}px`,
-                                                                width: `${rect.width}px`
-                                                            };
-                                                        })()}>
+                                                    <div className="absolute left-0 right-0 top-full mt-1 z-20 bg-custom-surface-alt border border-custom rounded-md shadow-lg max-h-40 overflow-y-auto">
                                                         {getFilteredNames(player.id).map((name, index) => (
                                                             <button
                                                                 key={index}
@@ -446,6 +438,17 @@ export default function PayoutPage() {
                                                     </div>
                                                 )}
                                             </div>
+                                            <span
+                                                className={`shrink-0 text-right text-sm font-semibold whitespace-nowrap ${
+                                                    player.net > 0
+                                                        ? "text-green-400"
+                                                        : player.net < 0
+                                                          ? "text-red-400"
+                                                          : "text-gray-400"
+                                                }`}
+                                            >
+                                                {player.net >= 0 ? "+" : "-"}${Math.abs(player.net).toFixed(2)}
+                                            </span>
                                             <button
                                                 onClick={() => removePlayer(player.id)}
                                                 disabled={isSubmitting}
@@ -457,12 +460,10 @@ export default function PayoutPage() {
                                             </button>
                                         </div>
 
-                                        {/* Row 2: buy-in, cash-out, net */}
-                                        <div className="flex items-end gap-2">
-                                            <div className="flex-1 min-w-0">
-                                                <label className="block text-xs text-custom-secondary mb-0.5">
-                                                    Buy-in
-                                                </label>
+                                        {/* Row 2: buy-in, cash-out */}
+                                        <div className="flex items-center gap-2.5">
+                                            <label className="flex flex-1 min-w-0 items-center gap-1.5">
+                                                <span className="shrink-0 text-xs text-custom-secondary">Buy-in</span>
                                                 <input
                                                     type="number"
                                                     inputMode="decimal"
@@ -476,14 +477,12 @@ export default function PayoutPage() {
                                                         )
                                                     }
                                                     disabled={isSubmitting}
-                                                    className="w-full bg-custom-surface-alt border border-custom rounded px-2 py-1.5 text-sm text-custom-primary focus:outline-none focus:border-custom-primary disabled:opacity-50 disabled:cursor-not-allowed"
+                                                    className="w-full bg-custom-surface-alt border border-custom rounded px-1.5 py-1 text-base text-custom-primary focus:outline-none focus:border-custom-primary disabled:opacity-50 disabled:cursor-not-allowed"
                                                     placeholder="0"
                                                 />
-                                            </div>
-                                            <div className="flex-1 min-w-0">
-                                                <label className="block text-xs text-custom-secondary mb-0.5">
-                                                    Cash-out
-                                                </label>
+                                            </label>
+                                            <label className="flex flex-[1.25] min-w-0 items-center gap-1.5">
+                                                <span className="shrink-0 text-xs text-custom-secondary">Cash-out</span>
                                                 <input
                                                     type="number"
                                                     inputMode="decimal"
@@ -497,26 +496,10 @@ export default function PayoutPage() {
                                                         )
                                                     }
                                                     disabled={isSubmitting}
-                                                    className="w-full bg-custom-surface-alt border border-custom rounded px-2 py-1.5 text-sm text-custom-primary focus:outline-none focus:border-custom-primary disabled:opacity-50 disabled:cursor-not-allowed"
+                                                    className="w-full bg-custom-surface-alt border border-custom rounded px-1.5 py-1 text-base text-custom-primary focus:outline-none focus:border-custom-primary disabled:opacity-50 disabled:cursor-not-allowed"
                                                     placeholder="0"
                                                 />
-                                            </div>
-                                            <div className="shrink-0 w-16">
-                                                <label className="block text-xs text-custom-secondary mb-0.5 text-right">
-                                                    Net
-                                                </label>
-                                                <span
-                                                    className={`block text-right text-sm font-semibold whitespace-nowrap py-1.5 ${
-                                                        player.net > 0
-                                                            ? "text-green-400"
-                                                            : player.net < 0
-                                                              ? "text-red-400"
-                                                              : "text-gray-400"
-                                                    }`}
-                                                >
-                                                    {player.net >= 0 ? "+" : "-"}${Math.abs(player.net).toFixed(2)}
-                                                </span>
-                                            </div>
+                                            </label>
                                         </div>
                                     </div>
                                 ))}
@@ -561,7 +544,7 @@ export default function PayoutPage() {
                                                     }
                                                 }}
                                                 onBlur={() => {
-                                                    setTimeout(() => setDropdownOpen(null), 150);
+                                                    setTimeout(() => setDropdownOpen((open) => (open === player.id ? null : open)), 150);
                                                 }}
                                                 disabled={isSubmitting}
                                                 className="w-full bg-custom-surface-alt border border-custom rounded px-3 py-2 text-custom-primary placeholder-custom-secondary focus:outline-none focus:border-custom-primary disabled:opacity-50 disabled:cursor-not-allowed"
@@ -576,8 +559,8 @@ export default function PayoutPage() {
                                                         if (!element) return {};
                                                         const rect = element.getBoundingClientRect();
                                                         return {
-                                                            top: `${rect.bottom + window.scrollY + 4}px`,
-                                                            left: `${rect.left + window.scrollX}px`,
+                                                            top: `${rect.bottom + 4}px`,
+                                                            left: `${rect.left}px`,
                                                             width: `${rect.width}px`
                                                         };
                                                     })()}>
@@ -687,7 +670,7 @@ export default function PayoutPage() {
                             )}
                         </div>
 
-                        <div className="text-left sm:text-right">
+                        <div className="hidden sm:block text-right">
                             <div className="text-lg font-semibold mb-1">
                                 Total Net:{" "}
                                 <span
@@ -706,11 +689,26 @@ export default function PayoutPage() {
                         </div>
                     </div>
 
-                    <div className={`flex justify-center ${isSubmitting ? 'opacity-50' : ''}`}>
+                    {lastImport && lastImport.groupId === selectedGroupId && (
+                        <div className="mb-6 empty:hidden">
+                            <MergeLog entries={listEntries(lastImport.review.rows)} />
+                        </div>
+                    )}
+
+                    {/* Phones: stays in view, so a long list does not hide the balance */}
+                    <div
+                        className={`sticky bottom-0 -mx-4 px-4 py-3 flex items-center gap-4 bg-custom-background border-t border-custom sm:static sm:mx-0 sm:p-0 sm:justify-center sm:border-0 ${isSubmitting ? 'opacity-50' : ''}`}
+                    >
+                        <div className="sm:hidden flex-1 min-w-0 text-sm">
+                            {players.length > 0 && (
+                                <div className="text-custom-secondary">{players.length} {players.length === 1 ? 'player' : 'players'}</div>
+                            )}
+                            <div className="font-semibold">{getBalanceMessage()}</div>
+                        </div>
                         <button
                             onClick={handleCalculate}
                             disabled={!canCalculate() || isSubmitting}
-                            className={`flex items-center justify-center gap-2 w-full sm:w-auto px-8 py-3 rounded-lg font-semibold transition-colors ${
+                            className={`flex items-center justify-center gap-2 px-6 py-2.5 sm:px-8 sm:py-3 rounded-lg font-semibold transition-colors ${
                                 canCalculate() && !isSubmitting
                                     ? "bg-custom-primary hover:opacity-80 text-white cursor-pointer"
                                     : "bg-gray-600 text-gray-400 cursor-not-allowed"

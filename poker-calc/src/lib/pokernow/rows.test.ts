@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canFill, createRows as rowsFrom, mergedGroups, mergeRows, toPayout, unmergeRows } from './rows';
+import { canFill, createRows as rowsFrom, listEntries, mergedGroups, mergeRows, toPayout, unmergeRows } from './rows';
 import type { ParsedAccount, RememberedName } from './types';
 
 const acct = (name: string | null, inCents: number, outCents: number, stackCents: number): ParsedAccount => ({
@@ -50,6 +50,11 @@ describe('merging', () => {
     expect(players(unmergeRows(twice, 'Jo'))).toEqual(['Sam', 'sammy2', 'Jo']);
   });
 
+  it('gives the name back to its own account when another was typed as that player', () => {
+    const rows = start().map((r) => (r.name === 'Sam' ? { ...r, playerName: 'jo' } : r));
+    expect(players(unmergeRows(rows, 'Jo'))).toEqual(['Sam', 'sammy2', 'Jo']);
+  });
+
   it('separates rows that were merged by a suggestion', () => {
     const rows = createRows([sam, sammy, sam], [{ pokerNowName: 'sammy2', playerName: 'Sam' }], ['Sam']);
     expect(mergedGroups(rows)).toHaveLength(1);
@@ -60,6 +65,34 @@ describe('merging', () => {
     const rows = createRows([acct(null, 1, 1, 0), acct(null, 2, 2, 0)], [], []);
     expect(mergeRows(rows, rows.map((r) => r.id), ' ')).toEqual(rows);
     expect(mergedGroups(rows)).toEqual([]);
+  });
+});
+
+describe('listEntries', () => {
+  const named = (...names: (string | null)[]) => createRows(names.map((name) => acct(name, 1, 1, 0)), [], []);
+  const shown = (entries: { name: string | null }[][]) => entries.map((entry) => entry.map((row) => row.name));
+
+  it('moves similar names up to the first of them and keeps the rest in order', () => {
+    expect(shown(listEntries(named('Sam', 'Edwin', null, 'sam_2', 'Liang', 'edwin9')))).toEqual([
+      ['Sam'], ['sam_2'], ['Edwin'], ['edwin9'], [null], ['Liang'],
+    ]);
+  });
+
+  it('shows merged accounts as one entry, and separately again after Unmerge', () => {
+    const rows = named('Sam', 'Edwin', 'River');
+    const merged = mergeRows(rows, [rows[0].id, rows[2].id], 'Sam');
+    expect(shown(listEntries(merged))).toEqual([['Sam', 'River'], ['Edwin']]);
+    expect(shown(listEntries(unmergeRows(merged, 'Sam')))).toEqual([['Sam'], ['Edwin'], ['River']]);
+  });
+
+  it('does not merge or move a row while its player is being typed', () => {
+    const rows = named('Sam', 'Edwin', 'River').map((r) => (r.name === 'River' ? { ...r, playerName: 'sam' } : r));
+    expect(shown(listEntries(rows, rows[2].id))).toEqual([['Sam'], ['Edwin'], ['River']]);
+    expect(shown(listEntries(rows))).toEqual([['Sam', 'River'], ['Edwin']]);
+  });
+
+  it('never joins rows without a player', () => {
+    expect(listEntries(named(null, null))).toHaveLength(2);
   });
 });
 
