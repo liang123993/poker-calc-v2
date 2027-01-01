@@ -158,7 +158,7 @@ function ConfirmDeleteModal({ isOpen, onClose, onConfirm, group }: ConfirmDelete
                 <h3 className="text-lg font-semibold mb-4 text-custom-primary">Confirm Delete Group</h3>
                 <div className="mb-6">
                     <p className="text-custom-secondary mb-4">
-                        Are you sure you want to delete the group <span className="font-semibold text-custom-primary">"{group.name}"</span>?
+                        Are you sure you want to delete the group <span className="font-semibold text-custom-primary">&quot;{group.name}&quot;</span>?
                     </p>
                     <div className="bg-red-900/20 border border-red-600 rounded p-3 mb-4">
                         <p className="text-red-200 text-sm font-semibold mb-2">⚠️ This will permanently delete:</p>
