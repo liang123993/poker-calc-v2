@@ -2,6 +2,7 @@
 import React, { useState } from 'react';
 import { Player, Group } from '@/types/player';
 import { Loader2 } from 'lucide-react';
+import PaymentInstructions from './PaymentInstructions';
 
 interface Transfer {
     from: string;
@@ -14,6 +15,7 @@ interface PayoutSummaryModalProps {
     onClose: () => void;
     players: Player[];
     selectedGroup: Group | null;
+    gameNumber: number | null; // the number this game will get, once known
     onSubmit: (gameTitle: string) => void;
     isSubmitting?: boolean; // Add this prop
 }
@@ -23,6 +25,7 @@ export default function PayoutSummaryModal({
     onClose, 
     players, 
     selectedGroup,
+    gameNumber,
     onSubmit,
     isSubmitting = false
 }: PayoutSummaryModalProps) {
@@ -211,22 +214,8 @@ export default function PayoutSummaryModal({
 
                 {/* Payment Instructions */}
                 {transfers.length > 0 && (
-                    <div className="mb-6 p-4 bg-custom-surface rounded-lg border border-custom">
-                        <h4 className="text-lg font-semibold text-custom-primary mb-3">Payment Instructions</h4>
-                        <div className="space-y-2">
-                            {transfers.map((transfer, index) => (
-                                <div key={index} className="flex items-center justify-between bg-custom-background p-3 rounded border border-custom">
-                                    <span className="text-custom-primary">
-                                        <span className="font-semibold text-red-400">{transfer.from}</span>
-                                        {' pays '}
-                                        <span className="font-semibold text-green-400">{transfer.to}</span>
-                                    </span>
-                                    <span className="font-bold text-custom-primary text-lg">
-                                        {formatCurrency(transfer.amount)}
-                                    </span>
-                                </div>
-                            ))}
-                        </div>
+                    <div className="mb-6">
+                        <PaymentInstructions transfers={transfers} gameNumber={gameNumber} />
                     </div>
                 )}
 

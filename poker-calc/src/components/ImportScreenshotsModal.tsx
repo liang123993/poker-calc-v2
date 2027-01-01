@@ -1,6 +1,6 @@
 // src/components/ImportScreenshotsModal.tsx
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { ImagePlus, Loader2, Trash2 } from 'lucide-react';
+import { ImagePlus, Loader2, Merge, Trash2 } from 'lucide-react';
 import { accountIssue, compareTotal } from '@/lib/pokernow/combine';
 import { playerKey } from '@/lib/pokernow/names';
 import { parseLedgerText } from '@/lib/pokernow/parseLedger';
@@ -13,8 +13,9 @@ import { AmountField, formatCents, formatSignedCents, PlayerField, PlayerTag, Ro
 interface ImportScreenshotsModalProps {
     isOpen: boolean;
     groupId: string | null;
+    initialReview?: Review; // an earlier import to edit again
     onClose: () => void;
-    onFill: (players: PayoutImport[]) => void;
+    onFill: (players: PayoutImport[], review: Review) => void;
 }
 
 const amountFields = [
@@ -77,13 +78,18 @@ function TotalStatus({ rows, total, certain }: { rows: ImportRow[]; total: Table
     );
 }
 
-export default function ImportScreenshotsModal({ isOpen, groupId, onClose, onFill }: ImportScreenshotsModalProps) {
-    // Mounted only while open, so every import starts fresh and closing stops any reading
+export default function ImportScreenshotsModal({ isOpen, groupId, initialReview, onClose, onFill }: ImportScreenshotsModalProps) {
+    // Mounted only while open, so every import starts from its props and closing stops any reading
     if (!isOpen || !groupId) return null;
-    return <ImportWindow key={groupId} groupId={groupId} onClose={onClose} onFill={onFill} />;
+    return <ImportWindow key={groupId} groupId={groupId} initialReview={initialReview} onClose={onClose} onFill={onFill} />;
 }
 
-function ImportWindow({ groupId, onClose, onFill }: { groupId: string } & Pick<ImportScreenshotsModalProps, 'onClose' | 'onFill'>) {
+function ImportWindow({
+    groupId,
+    initialReview = emptyReview,
+    onClose,
+    onFill,
+}: { groupId: string } & Pick<ImportScreenshotsModalProps, 'initialReview' | 'onClose' | 'onFill'>) {
     const titleId = useId();
     const fileInput = useRef<HTMLInputElement>(null);
     // Replaced on every mount and marked closed on unmount, so late results can be ignored
@@ -91,11 +97,13 @@ function ImportWindow({ groupId, onClose, onFill }: { groupId: string } & Pick<I
 
     const [names, setNames] = useState<Names | null>(null);
     const [namesFailed, setNamesFailed] = useState(false);
-    const [review, setReview] = useState<Review>(emptyReview);
+    const [review, setReview] = useState<Review>(initialReview);
     const [progress, setProgress] = useState<string | null>(null);
     const [errors, setErrors] = useState<string[]>([]);
+    const [merging, setMerging] = useState(false);
     const [tickedIds, setTickedIds] = useState<string[]>([]);
     const [choosingName, setChoosingName] = useState(false);
+    const [confirmingCancel, setConfirmingCancel] = useState(false);
 
     const loadNames = useCallback(async () => {
         const current = session.current;
@@ -123,6 +131,9 @@ function ImportWindow({ groupId, onClose, onFill }: { groupId: string } & Pick<I
     const ticked = rows.filter((row) => tickedIds.includes(row.id));
     const groups = mergedGroups(rows);
     const isReading = progress !== null;
+    const isEditing = initialReview.shots.length > 0;
+    const canMerge = rows.length >= 2;
+    const isMerging = merging && canMerge; // the tick boxes are only shown while merging
     const canSubmit = !isReading && canFill(rows);
 
     const nameChoices: string[] = [];
@@ -151,11 +162,22 @@ function ImportWindow({ groupId, onClose, onFill }: { groupId: string } & Pick<I
         setChoosingName(false);
     };
 
+    // Nothing to lose until a screenshot is being read or something has changed
+    const handleCancel = () => {
+        if (isReading || review !== initialReview) setConfirmingCancel(true);
+        else onClose();
+    };
+
+    const showMerging = (show: boolean) => {
+        setMerging(show);
+        setTickedIds([]);
+        setChoosingName(false);
+    };
+
     const mergeTicked = (name: string) => {
         const ids = ticked.map((row) => row.id);
         changeRows((current) => mergeRows(current, ids, name));
-        setTickedIds([]);
-        setChoosingName(false);
+        showMerging(false);
     };
 
     const handleFiles = async (files: File[]) => {
@@ -214,6 +236,8 @@ function ImportWindow({ groupId, onClose, onFill }: { groupId: string } & Pick<I
             onChange={(cents) => updateRow(row.id, { [field.key]: cents })}
             signed={field.key === 'netCents'}
             required={field.required}
+            // Tab goes from name to name, stopping only at amounts that need checking
+            skipTab={accountIssue(row) === null}
         />
     );
 
@@ -240,6 +264,7 @@ function ImportWindow({ groupId, onClose, onFill }: { groupId: string } & Pick<I
         <button
             type="button"
             onClick={() => handleRemove(row.id)}
+            tabIndex={-1}
             className="shrink-0 text-red-400 hover:text-red-300 hover:bg-red-900/20 p-2 rounded transition-colors cursor-pointer"
             aria-label={`Remove ${accountName(row)}`}
             title="Remove account"
@@ -263,10 +288,12 @@ function ImportWindow({ groupId, onClose, onFill }: { groupId: string } & Pick<I
                 className="bg-custom-background rounded-lg max-w-4xl w-full max-h-full sm:max-h-[90vh] flex flex-col border border-custom"
             >
                 <div className="flex justify-between items-center px-4 sm:px-6 py-3 border-b border-custom">
-                    <h3 id={titleId} className="text-xl font-bold text-custom-primary">Import screenshots</h3>
+                    <h3 id={titleId} className="text-xl font-bold text-custom-primary">
+                        {isEditing ? 'Edit import' : 'Import screenshots'}
+                    </h3>
                     <button
                         type="button"
-                        onClick={onClose}
+                        onClick={handleCancel}
                         aria-label="Close"
                         className="text-2xl px-2 -mr-2 text-custom-secondary hover:text-custom-primary transition-colors cursor-pointer"
                     >
@@ -323,6 +350,17 @@ function ImportWindow({ groupId, onClose, onFill }: { groupId: string } & Pick<I
                                     <ImagePlus size={16} />
                                     {review.shots.length === 0 ? 'Choose screenshots' : 'Add more'}
                                 </button>
+                                {canMerge && (
+                                    <button
+                                        type="button"
+                                        onClick={() => showMerging(!isMerging)}
+                                        aria-pressed={isMerging}
+                                        className="bg-custom-surface hover:bg-custom-border text-custom-primary text-sm px-4 py-2 rounded flex items-center gap-2 transition-colors cursor-pointer"
+                                    >
+                                        <Merge size={16} />
+                                        {isMerging ? 'Stop merging' : 'Merge players'}
+                                    </button>
+                                )}
                                 <p role="status" className="flex items-center gap-2 text-sm text-custom-secondary">
                                     {isReading && <Loader2 className="animate-spin" size={16} />}
                                     {progress}
@@ -389,7 +427,7 @@ function ImportWindow({ groupId, onClose, onFill }: { groupId: string } & Pick<I
                                             <div key={row.id} className="border border-custom rounded-lg p-2.5 space-y-2">
                                                 <div className="flex items-center gap-2.5">
                                                     <label className="flex flex-1 min-w-0 items-center gap-2.5 text-sm font-medium">
-                                                        {renderTick(row)}
+                                                        {isMerging && renderTick(row)}
                                                         <span className="min-w-0">{renderAccountName(row)}</span>
                                                     </label>
                                                     <PlayerTag name={row.playerName} knownNames={names.known} />
@@ -415,7 +453,7 @@ function ImportWindow({ groupId, onClose, onFill }: { groupId: string } & Pick<I
                                     <table className="hidden md:table w-full table-fixed text-sm">
                                         <thead className="text-custom-secondary text-left">
                                             <tr>
-                                                <th className="w-8"><span className="sr-only">Select</span></th>
+                                                {isMerging && <th className="w-8"><span className="sr-only">Select</span></th>}
                                                 <th className="py-2 pr-2 font-medium">PokerNow name</th>
                                                 {amountFields.map((field) => (
                                                     <th key={field.key} className="w-[5.5rem] py-2 px-1 font-medium text-center">
@@ -430,7 +468,7 @@ function ImportWindow({ groupId, onClose, onFill }: { groupId: string } & Pick<I
                                         <tbody>
                                             {rows.map((row) => (
                                                 <tr key={row.id} className="border-t border-custom">
-                                                    <td className="py-2">{renderTick(row)}</td>
+                                                    {isMerging && <td className="py-2">{renderTick(row)}</td>}
                                                     <td className="py-2 pr-2">
                                                         {renderAccountName(row)}
                                                         <RowIssue row={row} />
@@ -454,7 +492,10 @@ function ImportWindow({ groupId, onClose, onFill }: { groupId: string } & Pick<I
                 </div>
 
                 <div className="border-t border-custom px-4 sm:px-6 py-3 space-y-3">
-                    {choosingName && ticked.length >= 2 && (
+                    {isMerging && ticked.length < 2 && (
+                        <p className="text-sm text-custom-secondary">Tick the accounts that belong to the same person.</p>
+                    )}
+                    {isMerging && choosingName && ticked.length >= 2 && (
                         <div role="group" aria-label="Name to keep" className="flex flex-wrap items-center gap-2 text-sm max-h-32 overflow-y-auto">
                             <span className="text-custom-secondary">
                                 {nameChoices.length > 0 ? 'Keep which name?' : 'Enter a player name for one of them first.'}
@@ -472,13 +513,12 @@ function ImportWindow({ groupId, onClose, onFill }: { groupId: string } & Pick<I
                         </div>
                     )}
                     <div className="flex flex-wrap justify-end gap-2 text-sm">
-                        {rows.length >= 2 && (
+                        {isMerging && (
                             <button
                                 type="button"
                                 onClick={() => setChoosingName((current) => !current)}
                                 disabled={ticked.length < 2}
                                 aria-expanded={choosingName && ticked.length >= 2}
-                                title="Tick two or more accounts to merge them"
                                 className="w-full sm:w-auto sm:mr-auto bg-custom-surface hover:bg-custom-border text-custom-primary px-4 py-2 rounded transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                             >
                                 Merge selected
@@ -486,7 +526,7 @@ function ImportWindow({ groupId, onClose, onFill }: { groupId: string } & Pick<I
                         )}
                         <button
                             type="button"
-                            onClick={onClose}
+                            onClick={handleCancel}
                             className="flex-1 sm:flex-none bg-gray-600 hover:bg-gray-500 text-white px-4 py-2 rounded transition-colors cursor-pointer"
                         >
                             Cancel
@@ -494,7 +534,7 @@ function ImportWindow({ groupId, onClose, onFill }: { groupId: string } & Pick<I
                         <button
                             type="button"
                             onClick={() => {
-                                if (canSubmit) onFill(toPayout(rows));
+                                if (canSubmit) onFill(toPayout(rows), review);
                             }}
                             disabled={!canSubmit}
                             className={`flex-1 sm:flex-none px-4 py-2 rounded transition-colors ${
@@ -508,6 +548,44 @@ function ImportWindow({ groupId, onClose, onFill }: { groupId: string } & Pick<I
                     </div>
                 </div>
             </div>
+
+            {confirmingCancel && (
+                <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-[60]">
+                    <div
+                        role="alertdialog"
+                        aria-modal="true"
+                        aria-labelledby={`${titleId}-cancel`}
+                        aria-describedby={`${titleId}-cancel-text`}
+                        className="bg-custom-surface rounded-lg p-6 max-w-md w-full border border-custom"
+                    >
+                        <h3 id={`${titleId}-cancel`} className="text-lg font-semibold mb-4 text-custom-primary">
+                            {isEditing ? 'Discard changes?' : 'Cancel import?'}
+                        </h3>
+                        <p id={`${titleId}-cancel-text`} className="text-custom-secondary mb-6">
+                            {isEditing
+                                ? 'Your changes to this import will be lost. Payout stays as it is.'
+                                : 'The screenshots and any changes you made here will be lost.'}
+                        </p>
+                        <div className="flex justify-end gap-2">
+                            <button
+                                type="button"
+                                autoFocus
+                                onClick={() => setConfirmingCancel(false)}
+                                className="bg-gray-600 hover:bg-gray-500 text-white px-4 py-2 rounded transition-colors cursor-pointer"
+                            >
+                                Keep editing
+                            </button>
+                            <button
+                                type="button"
+                                onClick={onClose}
+                                className="bg-red-600 hover:bg-red-500 text-white px-4 py-2 rounded transition-colors cursor-pointer"
+                            >
+                                {isEditing ? 'Discard changes' : 'Cancel import'}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }

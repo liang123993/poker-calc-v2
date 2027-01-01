@@ -63,7 +63,9 @@ Sam: 2 accounts merged · In 90.00 · Out 130.00 · Net +40.00   [Unmerge]
 ```
 
 4. Press **Fill payout**. If Payout already has rows, ask before replacing them.
-5. Review, calculate and save on Payout as usual.
+5. Review, calculate and save on Payout as usual. Until the game is saved, **Edit import**
+   reopens the import as it was left. Filling again replaces the rows, and asks first if they
+   were changed on Payout.
 
 On phones, each account is a stacked card, matching the existing Payout page.
 
@@ -87,7 +89,7 @@ The Player field is prefilled in this order:
 
 ### Manual merge
 
-- Tick two or more accounts and press **Merge selected**, then choose whose name to keep.
+- Press **Merge players** at the top to show the tick boxes. Tick two or more accounts and press **Merge selected**, then choose whose name to keep.
 - Giving two accounts the same player also merges them. The merged line always shows this.
 - A remembered match can prefill two accounts with the same player; this is shown the same way.
 - Buy-ins and cash-outs are added, and net is recalculated. **Unmerge** restores the separate accounts.

@@ -6,6 +6,7 @@ import Player from "@/models/Player";
 import Leaderboard from "@/models/Leaderboard";
 import { escapeRegex, normalizePlayerName } from "@/lib/playerNames";
 import { saveAliases } from "@/lib/playerAliases";
+import { getGameNumbers, saveGameNumbers } from "@/lib/gameNumbers";
 
 // Reads query params, so it can never be prerendered
 export const dynamic = 'force-dynamic';
@@ -43,8 +44,15 @@ export async function GET(req: NextRequest) {
 
         const total = await Game.countDocuments(searchQuery) // counts total matching games
 
+        // Numbers count within a group, so they need the whole group and not just this page
+        const numbering = groupId ? await getGameNumbers(groupId) : null;
+
         return NextResponse.json({
-            games,
+            games: games.map(game => ({
+                ...game.toObject(),
+                gameNumber: numbering?.numbers.get(String(game._id)) ?? game.gameNumber
+            })),
+            nextGameNumber: numbering?.next,
             pagination: {
                 page,
                 limit,
@@ -134,9 +142,14 @@ export async function POST(req: NextRequest) {
         // Remember PokerNow names last, so a failure here never loses the game
         const aliasesSaved = await saveAliases(newGame.groupId, aliases);
         
+        const gameNumbers = await saveGameNumbers(newGame.groupId);
+        
         return NextResponse.json({
             success: true,
-            game: newGame,
+            game: {
+                ...newGame.toObject(),
+                gameNumber: gameNumbers?.get(String(newGame._id))
+            },
             message: "Game saved successfully",
             aliasesSaved
         });

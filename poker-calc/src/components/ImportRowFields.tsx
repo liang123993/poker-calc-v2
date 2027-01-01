@@ -19,9 +19,10 @@ interface AmountFieldProps {
     onChange: (cents: number | null) => void;
     signed?: boolean;
     required?: boolean;
+    skipTab?: boolean;
 }
 
-export function AmountField({ label, value, onChange, signed = false, required = false }: AmountFieldProps) {
+export function AmountField({ label, value, onChange, signed = false, required = false, skipTab = false }: AmountFieldProps) {
     // What is being typed, kept as text so that "12." is not rewritten
     const [draft, setDraft] = useState<string | null>(null);
 
@@ -38,6 +39,7 @@ export function AmountField({ label, value, onChange, signed = false, required =
             // Phone number pads have no minus key
             inputMode={signed ? 'text' : 'decimal'}
             autoComplete="off"
+            tabIndex={skipTab ? -1 : undefined}
             aria-label={label}
             aria-invalid={required && value === null}
             value={draft ?? (value === null ? '' : formatCents(value))}
@@ -147,6 +149,7 @@ export function PlayerField({ label, value, knownNames, onChange }: PlayerFieldP
                     ref={listRef}
                     id={listId}
                     role="listbox"
+                    tabIndex={-1} // browsers can otherwise stop here on Tab when the list scrolls
                     aria-label="Past players"
                     // Keep focus in the input so that a tap selects before the list closes
                     onMouseDown={(e) => e.preventDefault()}

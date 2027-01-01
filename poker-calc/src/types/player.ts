@@ -23,6 +23,7 @@ export interface Game {
     _id: string;
     title: string;
     groupId: string;
+    gameNumber?: number;
     totalAmount: number;
     playerCount: number;
     isBalanced: boolean;
