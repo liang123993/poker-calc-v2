@@ -226,7 +226,7 @@ export default function LeaderboardPage() {
 
                                 <div className="mt-6 text-center text-custom-secondary text-sm">
                                     Showing {leaderboard.length} players
-                                    {selectedGroup && <span> in "{selectedGroup.name}"</span>}
+                                    {selectedGroup && <span> in &quot;{selectedGroup.name}&quot;</span>}
                                 </div>
                             </>
                         )}
